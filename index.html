@@ -14,6 +14,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -199,19 +200,21 @@
     // FIREBASE INITIALIZATION & ANALYTICS
     // =========================================================================
     const firebaseConfig = {
-      apiKey: "AIzaSyBBkqPUqpMTMLRA2utCdQKCOQv3kNcMNh4",
-      authDomain: "feed-a81a4.firebaseapp.com",
-      projectId: "feed-a81a4",
-      storageBucket: "feed-a81a4.firebasestorage.app",
-      messagingSenderId: "291008875530",
-      appId: "1:291008875530:web:58a766653de32a9f1023f3",
-      measurementId: "G-D5HG7W59DF"
+      apiKey: "AIzaSyB0ZL4r72-G6XCapKvjA-cbOWJbjC9dNuI",
+      authDomain: "sni-org-in.firebaseapp.com",
+      databaseURL: "https://sni-org-in-default-rtdb.firebaseio.com",
+      projectId: "sni-org-in",
+      storageBucket: "sni-org-in.firebasestorage.app",
+      messagingSenderId: "717850324141",
+      appId: "1:717850324141:web:17280789950030ea386a24",
+      measurementId: "G-L3XR047S9Q"
     };
 
     let firebaseApp = null;
     let firebaseAnalytics = null;
     let firebaseAuth = null;
     let firebaseDb = null;
+    let firebaseRtDb = null;
 
     try {
       if (typeof firebase !== 'undefined') {
@@ -219,7 +222,8 @@
         try { firebaseAnalytics = firebase.analytics(); } catch (e) {}
         try { firebaseAuth = firebase.auth(); } catch (e) {}
         try { firebaseDb = firebase.firestore(); } catch (e) {}
-        console.log("Firebase initialized successfully for Feed app");
+        try { firebaseRtDb = firebase.database(); } catch (e) {}
+        console.log("Firebase initialized — SNI project connected");
       }
     } catch (e) {
       console.warn("Firebase initialization warning:", e);
@@ -337,7 +341,9 @@
 
     function saveState() {
       try {
+        window._lastLocalSave = Date.now();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        syncStateToFirestore();
       } catch (e) {
         console.error('Failed to save state:', e);
       }
@@ -410,25 +416,30 @@
 
     function loginWithGoogle() {
       if (typeof firebase === 'undefined' || !firebase.auth) {
-        return loginAsGuestAdmin();
+        showToast('Firebase not available. Please refresh.', 'error');
+        return;
       }
       const provider = new firebase.auth.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       firebase.auth().signInWithPopup(provider)
         .then((result) => {
           const u = result.user;
+          // Every Google login = regular member; admin is ONLY via admin credentials
           state.currentUser = {
             uid: u.uid,
             displayName: u.displayName || u.email?.split('@')[0] || 'Member',
             email: u.email || '',
-            photoURL: u.photoURL || ''
+            photoURL: u.photoURL || '',
+            role: 'member'
           };
           ensureUserRegistered(state.currentUser);
+          // Persist user to Firestore for live-sync across all sessions
+          syncUserToFirestore(state.currentUser);
           saveState();
           closeModal();
           renderCurrentView();
           handleIncomingInvites();
-          showToast(`Welcome, ${state.currentUser.displayName}!`);
+          showToast(`Welcome, ${state.currentUser.displayName}! You joined as a registered member.`);
           logAnalyticsEvent('login_google_success', { email: u.email });
         })
         .catch((err) => {
@@ -439,6 +450,68 @@
             showToast(err.message || 'Google Sign-in was cancelled', 'error');
           }
         });
+    }
+
+    // =========================================================================
+    // FIRESTORE REAL-TIME SYNC
+    // Push local state to Firestore and listen for remote changes so all
+    // connected sessions (sni.org.in and feed.sni.org.in) stay in sync.
+    // =========================================================================
+    function syncUserToFirestore(user) {
+      if (!firebaseDb || !user?.uid) return;
+      try {
+        firebaseDb.collection('feed_users').doc(user.uid).set({
+          uid: user.uid,
+          displayName: user.displayName || '',
+          email: user.email || '',
+          photoURL: user.photoURL || '',
+          role: user.role || 'member',
+          appointedRole: user.appointedRole || '',
+          lastSeen: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      } catch (e) { console.warn('syncUserToFirestore:', e); }
+    }
+
+    function syncStateToFirestore() {
+      if (!firebaseDb) return;
+      try {
+        const payload = {
+          groups: state.groups || [],
+          units: state.units || [],
+          sheep: state.sheep || [],
+          shepherds: state.shepherds || [],
+          pages: state.pages || [],
+          categories: state.categories || [],
+          roles: state.roles || [],
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        firebaseDb.collection('feed_state').doc('main').set(payload, { merge: true });
+      } catch (e) { console.warn('syncStateToFirestore:', e); }
+    }
+
+    function startFirestoreLiveSync() {
+      if (!firebaseDb) return;
+      try {
+        firebaseDb.collection('feed_state').doc('main').onSnapshot((doc) => {
+          if (!doc.exists) return;
+          const data = doc.data();
+          if (!data || !data.updatedAt) return;
+          // Only apply remote changes if they are newer than a recent local save
+          const remoteTs = data.updatedAt?.toMillis?.() || 0;
+          if (remoteTs > (window._lastLocalSave || 0) + 2000) {
+            if (Array.isArray(data.groups)) state.groups = data.groups;
+            if (Array.isArray(data.units)) state.units = data.units;
+            if (Array.isArray(data.sheep)) state.sheep = data.sheep;
+            if (Array.isArray(data.shepherds)) state.shepherds = data.shepherds;
+            if (Array.isArray(data.pages)) state.pages = data.pages;
+            if (Array.isArray(data.categories)) state.categories = data.categories;
+            if (Array.isArray(data.roles)) state.roles = data.roles;
+            renderCurrentView();
+            updateSidebarCounters();
+            showToast('Live update received ✓', 'info');
+          }
+        }, (err) => { console.warn('Firestore live-sync error:', err); });
+      } catch (e) { console.warn('startFirestoreLiveSync:', e); }
     }
 
     function loginWithAdminCredentials(inputId, inputPwd) {
@@ -481,7 +554,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Admin ID <span class="text-rose-500">*</span></label>
-              <input id="inp-admin-id" type="text" placeholder="surya11008" onkeydown="if(event.key==='Enter') loginWithAdminCredentials()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+              <input id="inp-admin-id" type="text" placeholder="Enter Admin ID" onkeydown="if(event.key==='Enter') loginWithAdminCredentials()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Password <span class="text-rose-500">*</span></label>
@@ -498,23 +571,6 @@
         `
       );
       if (window.lucide) lucide.createIcons();
-    }
-
-    function loginAsGuestAdmin() {
-      state.currentUser = {
-        uid: 'dev_admin_' + Date.now().toString(36),
-        displayName: 'Pastor / Admin',
-        email: 'admin@feed.sni.org.in',
-        photoURL: 'https://www.gravatar.com/avatar/?d=mp',
-        isLocalBypass: true
-      };
-      ensureUserRegistered(state.currentUser);
-      recordHistory('Login', 'System', 'Guest Admin Session', 'Logged in via guest development admin bypass');
-      saveState();
-      closeModal();
-      renderCurrentView();
-      handleIncomingInvites();
-      showToast('Logged in as Church Administrator');
     }
 
     function logoutGoogle() {
@@ -614,9 +670,6 @@
               <button onclick="loginWithGoogle()" class="w-full py-1.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition">
                 <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign in with Google
               </button>
-              <button onclick="loginAsGuestAdmin()" class="w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium flex items-center justify-center gap-1 transition">
-                Continue as Guest / Admin
-              </button>
             </div>
           `;
         }
@@ -673,7 +726,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Admin ID</label>
-              <input id="inp-gate-admin-id" type="text" placeholder="surya11008" onkeydown="if(event.key==='Enter') loginWithAdminCredentials(document.getElementById('inp-gate-admin-id').value, document.getElementById('inp-gate-admin-pwd').value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+              <input id="inp-gate-admin-id" type="text" placeholder="Enter Admin ID" onkeydown="if(event.key==='Enter') loginWithAdminCredentials(document.getElementById('inp-gate-admin-id').value, document.getElementById('inp-gate-admin-pwd').value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
@@ -699,10 +752,7 @@
               <span>Sign In with Google</span>
             </button>
 
-            <button onclick="loginAsGuestAdmin()" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium flex items-center justify-center gap-1.5 transition">
-              <i data-lucide="user-check" class="w-3.5 h-3.5 text-slate-500"></i>
-              <span>Local Dev / Quick Demo Bypass</span>
-            </button>
+
           </div>
 
           <div class="text-xs text-slate-400 flex items-center justify-center gap-2">
@@ -4561,6 +4611,8 @@
     window.addEventListener('DOMContentLoaded', () => {
       renderCurrentView();
       handleIncomingInvites();
+      // Start Firestore real-time listener for live updates across all sessions
+      startFirestoreLiveSync();
     });
   </script>
 </body>
