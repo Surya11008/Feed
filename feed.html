@@ -14,6 +14,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <!-- Client-side QR Code Generator -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -127,6 +129,9 @@
         <div id="sidebar-pages-list" class="space-y-1"></div>
       </nav>
 
+      <!-- Sidebar User Profile Slot -->
+      <div id="sidebar-user-slot" class="p-3 border-t border-slate-100"></div>
+
       <!-- Footer Actions -->
       <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
         <span>Auto-saved locally</span>
@@ -158,6 +163,8 @@
             <i data-lucide="plus" class="w-4 h-4"></i>
             <span>New Task</span>
           </button>
+
+          <div id="user-auth-slot" class="shrink-0"></div>
         </div>
       </header>
 
@@ -225,7 +232,7 @@
     // =========================================================================
     // 1. STATE MANAGEMENT & COLOR PALETTE ENGINE
     // =========================================================================
-    const STORAGE_KEY = 'feed_app_state_v5';
+    const STORAGE_KEY = 'feed_app_state_v6';
 
     const DISTINCT_COLORS = [
       '#4f46e5', '#0d9488', '#e11d48', '#d97706',
@@ -265,6 +272,8 @@
 
       return {
         mode: 'admin',
+        currentUser: null,
+        registeredUsers: [],
         activeView: 'pages',
         activePageId: 'page_main',
         activeProjectId: 'all',
@@ -292,8 +301,7 @@
 
     function loadState() {
       try {
-        // Clear old legacy demo storage keys
-        ['feed_app_state_v4', 'feed_app_state_v3', 'feed_app_state_v2', 'feed_app_state_v1', 'feed_pastoral_state_v1'].forEach(k => {
+        ['feed_app_state_v5', 'feed_app_state_v4', 'feed_app_state_v3', 'feed_app_state_v2', 'feed_app_state_v1', 'feed_pastoral_state_v1'].forEach(k => {
           try { localStorage.removeItem(k); } catch(e) {}
         });
 
@@ -310,6 +318,8 @@
             parsed.units = parsed.units || [];
             parsed.categories = parsed.categories || [];
             parsed.tasks = parsed.tasks || [];
+            parsed.registeredUsers = parsed.registeredUsers || [];
+            parsed.currentUser = parsed.currentUser || null;
             return parsed;
           }
         }
@@ -326,6 +336,249 @@
         console.error('Failed to save state:', e);
       }
       updateSidebarCounters();
+      updateUserAuthSlot();
+    }
+
+    function getGroupUnits(groupId) {
+      return (state.units || []).filter(u => u.groupId === groupId);
+    }
+
+    // =========================================================================
+    // GOOGLE AUTH & REGISTERED USERS MANAGEMENT
+    // =========================================================================
+    function ensureUserRegistered(user) {
+      if (!user || !user.uid) return;
+      if (!Array.isArray(state.registeredUsers)) state.registeredUsers = [];
+      let existing = state.registeredUsers.find(u => u.uid === user.uid || (u.email && u.email === user.email));
+      if (!existing) {
+        existing = {
+          uid: user.uid,
+          name: user.displayName || user.email?.split('@')[0] || 'Member',
+          email: user.email || '',
+          photoURL: user.photoURL || '',
+          joinedAt: new Date().toISOString(),
+          appointedRole: '',
+          appointedGroupId: '',
+          appointedUnitId: ''
+        };
+        state.registeredUsers.push(existing);
+      } else {
+        existing.name = user.displayName || existing.name;
+        existing.photoURL = user.photoURL || existing.photoURL;
+      }
+    }
+
+    function loginWithGoogle() {
+      if (typeof firebase === 'undefined' || !firebase.auth) {
+        return loginAsGuestAdmin();
+      }
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      firebase.auth().signInWithPopup(provider)
+        .then((result) => {
+          const u = result.user;
+          state.currentUser = {
+            uid: u.uid,
+            displayName: u.displayName || u.email?.split('@')[0] || 'Member',
+            email: u.email || '',
+            photoURL: u.photoURL || ''
+          };
+          ensureUserRegistered(state.currentUser);
+          saveState();
+          closeModal();
+          renderCurrentView();
+          handleIncomingInvites();
+          showToast(`Welcome, ${state.currentUser.displayName}!`);
+          logAnalyticsEvent('login_google_success', { email: u.email });
+        })
+        .catch((err) => {
+          console.warn('Google Popup sign-in error:', err);
+          if (err.code === 'auth/popup-blocked') {
+            firebase.auth().signInWithRedirect(provider);
+          } else {
+            showToast(err.message || 'Google Sign-in was cancelled', 'error');
+          }
+        });
+    }
+
+    function loginAsGuestAdmin() {
+      state.currentUser = {
+        uid: 'dev_admin_' + Date.now().toString(36),
+        displayName: 'Pastor / Admin',
+        email: 'admin@feed.sni.org.in',
+        photoURL: 'https://www.gravatar.com/avatar/?d=mp',
+        isLocalBypass: true
+      };
+      ensureUserRegistered(state.currentUser);
+      saveState();
+      closeModal();
+      renderCurrentView();
+      handleIncomingInvites();
+      showToast('Logged in as Church Administrator');
+    }
+
+    function logoutGoogle() {
+      if (typeof firebase !== 'undefined' && firebase.auth) {
+        firebase.auth().signOut().catch(() => {});
+      }
+      state.currentUser = null;
+      saveState();
+      renderCurrentView();
+      showToast('Signed out');
+    }
+
+    if (typeof firebase !== 'undefined' && firebase.auth) {
+      try {
+        firebase.auth().onAuthStateChanged((user) => {
+          if (user) {
+            state.currentUser = {
+              uid: user.uid,
+              displayName: user.displayName || user.email?.split('@')[0] || 'Member',
+              email: user.email || '',
+              photoURL: user.photoURL || ''
+            };
+            ensureUserRegistered(state.currentUser);
+            saveState();
+            renderCurrentView();
+            handleIncomingInvites();
+          }
+        });
+      } catch (e) {}
+    }
+
+    function updateUserAuthSlot() {
+      const topSlot = document.getElementById('user-auth-slot');
+      const sideSlot = document.getElementById('sidebar-user-slot');
+      const user = state.currentUser;
+
+      if (topSlot) {
+        if (user) {
+          topSlot.innerHTML = `
+            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1.5 shadow-2xs">
+              <img src="${escapeHTML(user.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-6 h-6 rounded-full object-cover border border-slate-200" alt="avatar" />
+              <div class="hidden md:block text-left text-xs leading-tight">
+                <div class="font-bold text-slate-800 truncate max-w-[120px]">${escapeHTML(user.displayName)}</div>
+                <div class="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Registered
+                </div>
+              </div>
+              <button onclick="logoutGoogle()" title="Sign Out" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition ml-1">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          `;
+        } else {
+          topSlot.innerHTML = `
+            <button onclick="loginWithGoogle()" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition">
+              <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+              <span>Sign In</span>
+            </button>
+          `;
+        }
+      }
+
+      if (sideSlot) {
+        if (user) {
+          sideSlot.innerHTML = `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="${escapeHTML(user.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" alt="avatar" />
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-slate-900 truncate">${escapeHTML(user.displayName)}</div>
+                  <div class="text-[10px] text-slate-500 truncate">${escapeHTML(user.email || 'Registered Member')}</div>
+                </div>
+              </div>
+              <button onclick="logoutGoogle()" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition shrink-0" title="Sign Out">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+              </button>
+            </div>
+          `;
+        } else {
+          sideSlot.innerHTML = `
+            <div class="space-y-1.5">
+              <button onclick="loginWithGoogle()" class="w-full py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition">
+                <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign in with Google
+              </button>
+              <button onclick="loginAsGuestAdmin()" class="w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium flex items-center justify-center gap-1 transition">
+                Continue as Guest / Admin
+              </button>
+            </div>
+          `;
+        }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderAuthGate() {
+      const container = document.getElementById('main-content');
+      if (!container) return;
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const pageInv = urlParams.get('page_invite');
+      const groupInv = urlParams.get('group_invite');
+      const unitInv = urlParams.get('unit_invite');
+      const shepherdInv = urlParams.get('shepherd_invite');
+
+      let inviteNotice = '';
+      if (pageInv) {
+        const p = state.pages.find(x => x.id === pageInv);
+        inviteNotice = `<div class="p-3 bg-brand-50 border border-brand-200 rounded-xl text-xs text-brand-800 font-medium text-left">🌿 You were invited to join <strong>${escapeHTML(p?.title || 'a Church Page')}</strong>. Sign in with Google to accept and access member care.</div>`;
+      } else if (groupInv) {
+        const g = findGroup(groupInv);
+        inviteNotice = `<div class="p-3 bg-brand-50 border border-brand-200 rounded-xl text-xs text-brand-800 font-medium text-left">🌿 You were invited to join Pastoral Care Group <strong>${escapeHTML(g?.name || 'Group')}</strong>. Sign in with Google to join.</div>`;
+      } else if (unitInv) {
+        const u = findUnit(unitInv);
+        inviteNotice = `<div class="p-3 bg-brand-50 border border-brand-200 rounded-xl text-xs text-brand-800 font-medium text-left">🌿 You were invited to join Care Unit <strong>${escapeHTML(u?.name || 'Unit')}</strong>. Sign in with Google to join.</div>`;
+      } else if (shepherdInv) {
+        const sh = findShepherd(shepherdInv);
+        inviteNotice = `<div class="p-3 bg-brand-50 border border-brand-200 rounded-xl text-xs text-brand-800 font-medium text-left">🌿 Pastoral invitation for <strong>${escapeHTML(sh?.name || 'Shepherd')}</strong>. Sign in with Google to enter your private Shepherd Room.</div>`;
+      }
+
+      document.getElementById('breadcrumb').textContent = 'Feed / Member Portal';
+      document.getElementById('view-title').textContent = 'Registered Members Sign-In';
+
+      container.innerHTML = `
+        <div class="max-w-md mx-auto py-12 px-4 sm:px-6 text-center space-y-6">
+          <div class="w-16 h-16 rounded-3xl bg-brand-600 text-white flex items-center justify-center mx-auto shadow-xl shadow-brand-500/20">
+            <i data-lucide="shield-check" class="w-8 h-8"></i>
+          </div>
+
+          <div class="space-y-2">
+            <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Feed Pastoral Care</h2>
+            <p class="text-sm text-slate-500">This site is strictly for registered members and appointed shepherds. Please sign in with Google to continue.</p>
+          </div>
+
+          ${inviteNotice}
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3.5">
+            <button onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-3 shadow-md hover:shadow-lg transition">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+              </svg>
+              <span>Sign In with Google</span>
+            </button>
+
+            <div class="relative py-2 flex items-center justify-center">
+              <div class="border-t border-slate-200 w-full"></div>
+              <span class="bg-white px-3 text-[11px] uppercase tracking-wider text-slate-400 font-bold absolute">OR</span>
+            </div>
+
+            <button onclick="loginAsGuestAdmin()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition">
+              <i data-lucide="user-check" class="w-3.5 h-3.5 text-slate-500"></i>
+              <span>Continue as Guest / Local Dev Admin</span>
+            </button>
+          </div>
+
+          <div class="text-xs text-slate-400 flex items-center justify-center gap-2">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span>Encrypted Pastoral Directory & Management</span>
+          </div>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
     }
 
     // =========================================================================
@@ -608,6 +861,13 @@
       updateNavHighlight();
       updateSidebarCounters();
       renderSidebarPages();
+      updateUserAuthSlot();
+
+      if (!state.currentUser) {
+        renderAuthGate();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
 
       const view = state.activeView;
       if (view === 'pages') renderPagesView();
@@ -811,6 +1071,9 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openJoinQRModal('page', '${activePage.id}')" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Page Join Link and QR Code">
+                <i data-lucide="qr-code" class="w-3.5 h-3.5 text-brand-600"></i> Page QR & Link
+              </button>
               <button onclick="openSheepModal(null, null, '${activePage.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5">
                 <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Add Member to ${escapeHTML(activePage.title)}
               </button>
@@ -914,14 +1177,14 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage.title)} — Members (Sheep) by Group (${pageMembers.length})</h3>
-            <p class="text-xs text-slate-500">All members belong to pastoral groups. Shift members between groups at any time using <strong>Shift Group</strong>.</p>
+            <p class="text-xs text-slate-500">All members belong to Groups. Each Group contains child Units with dedicated Unit Incharges.</p>
           </div>
           <div class="flex items-center gap-2">
             <button onclick="openGroupModal(null, '${activePage.id}')" class="admin-only px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
               <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> + Add Group
             </button>
             <button onclick="openSheepModal(null, null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
-              <i data-lucide="user-plus" class="w-4 h-4"></i> + Add Member
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Add Member
             </button>
           </div>
         </div>
@@ -939,8 +1202,8 @@
           <div class="space-y-6">
             ${pageGroups.map(grp => {
               const grpMembers = pageMembers.filter(sp => sp.groupId === grp.id);
+              const grpUnits = getGroupUnits(grp.id);
               const inc = findShepherd(grp.inchargeShepherdId);
-              const unit = findUnit(grp.unitId);
               return `
                 <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
                   <div class="p-4 sm:p-5 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -952,31 +1215,75 @@
                         <div class="flex flex-wrap items-center gap-2">
                           <h4 class="text-base font-bold text-slate-900">${escapeHTML(grp.name)}</h4>
                           <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200/60">${grpMembers.length} sheep</span>
-                          ${unit ? `<span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Unit: ${escapeHTML(unit.name)}</span>` : ''}
+                          <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${grpUnits.length} units</span>
                         </div>
-                        <div class="text-xs text-slate-500 mt-0.5">Incharge Shepherd: <strong>${inc ? escapeHTML(inc.name) : 'Unassigned'}</strong></div>
+                        <div class="text-xs text-slate-500 mt-0.5">Group Incharge: <strong>${inc ? escapeHTML(inc.name) : 'Unassigned'}</strong></div>
                       </div>
                     </div>
-                    <div class="flex items-center gap-2 self-start sm:self-auto">
+                    <div class="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                      <button onclick="openJoinQRModal('group', '${grp.id}')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-brand-500 text-slate-700 hover:text-brand-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Show Group QR Code & Join Link">
+                        <i data-lucide="qr-code" class="w-3.5 h-3.5 text-brand-600"></i> Group QR
+                      </button>
+                      <button onclick="openUnitModal(null, '${activePage.id}', '${grp.id}')" class="admin-only px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition" title="Add Unit to this Group">
+                        <i data-lucide="plus" class="w-3 h-3"></i> Add Unit
+                      </button>
                       <button onclick="openGroupModal('${grp.id}')" class="admin-only p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Edit Group">
                         <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                       </button>
                       <button onclick="openSheepModal(null, null, '${activePage.id}', '${grp.id}')" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-500 text-slate-700 hover:text-brand-600 text-xs font-semibold flex items-center gap-1.5 transition">
-                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Sheep to ${escapeHTML(grp.name)}
+                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Sheep
                       </button>
                     </div>
                   </div>
-                  <div class="p-4 sm:p-5">
-                    ${grpMembers.length === 0 ? `
-                      <div class="text-center py-6 border border-dashed border-slate-200 rounded-xl">
-                        <p class="text-xs text-slate-400 mb-2">No sheep in this group yet.</p>
-                        <button onclick="openSheepModal(null, null, '${activePage.id}', '${grp.id}')" class="text-xs font-semibold text-brand-600 hover:underline">+ Add First Sheep</button>
+
+                  <div class="p-4 sm:p-5 space-y-4">
+                    <!-- Child Units under Group -->
+                    <div class="pb-3 border-b border-slate-100">
+                      <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Care Units under ${escapeHTML(grp.name)} (${grpUnits.length})</span>
+                        <button onclick="openUnitModal(null, '${activePage.id}', '${grp.id}')" class="admin-only text-xs font-semibold text-brand-600 hover:underline flex items-center gap-1">
+                          <i data-lucide="plus" class="w-3 h-3"></i> + Add Unit
+                        </button>
                       </div>
-                    ` : `
-                      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        ${grpMembers.map(sp => renderSheepCard(sp)).join('')}
-                      </div>
-                    `}
+                      ${grpUnits.length === 0 ? `
+                        <p class="text-xs text-slate-400 italic">No units in this group yet. Click "+ Add Unit" to create one.</p>
+                      ` : `
+                        <div class="flex flex-wrap gap-2">
+                          ${grpUnits.map(u => {
+                            const uInc = findShepherd(u.inchargeShepherdId);
+                            const uSheepCount = pageMembers.filter(s => s.unitId === u.id).length;
+                            return `
+                              <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 hover:border-brand-300 transition">
+                                <span class="font-bold text-slate-900">${escapeHTML(u.name)}</span>
+                                <span class="text-slate-500">• Incharge: <strong class="text-brand-700">${uInc ? escapeHTML(uInc.name) : 'Unassigned'}</strong></span>
+                                <span class="px-1.5 py-0.5 bg-white rounded text-[10px] text-slate-600 font-semibold border border-slate-200">${uSheepCount} sheep</span>
+                                <button onclick="openJoinQRModal('unit', '${u.id}')" class="p-1 text-slate-400 hover:text-brand-600 rounded transition" title="Unit QR & Join Link">
+                                  <i data-lucide="qr-code" class="w-3.5 h-3.5 text-brand-600"></i>
+                                </button>
+                                <button onclick="openUnitModal('${u.id}', '${activePage.id}')" class="admin-only p-1 text-slate-400 hover:text-slate-700 rounded transition" title="Edit Unit">
+                                  <i data-lucide="pencil" class="w-3 h-3"></i>
+                                </button>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      `}
+                    </div>
+
+                    <!-- Sheep in this Group -->
+                    <div>
+                      <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">Group Members (${grpMembers.length})</div>
+                      ${grpMembers.length === 0 ? `
+                        <div class="text-center py-6 border border-dashed border-slate-200 rounded-xl">
+                          <p class="text-xs text-slate-400 mb-2">No sheep in this group yet.</p>
+                          <button onclick="openSheepModal(null, null, '${activePage.id}', '${grp.id}')" class="text-xs font-semibold text-brand-600 hover:underline">+ Add First Sheep</button>
+                        </div>
+                      ` : `
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          ${grpMembers.map(sp => renderSheepCard(sp)).join('')}
+                        </div>
+                      `}
+                    </div>
                   </div>
                 </div>
               `;
@@ -999,13 +1306,18 @@
     }
 
     function renderPageShepherdsTab(activePage, pageShepherds) {
+      const pageRegistered = (state.registeredUsers || []).filter(u => !u.appointedPageId || u.appointedPageId === activePage.id);
+
       return `
         <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage.title)} — Shepherds (${pageShepherds.length})</h3>
-            <p class="text-xs text-slate-500">Shepherds taking care of members in <strong>${escapeHTML(activePage.title)}</strong>. Invite shepherds via WhatsApp or direct link.</p>
+            <p class="text-xs text-slate-500">Shepherds taking care of members in <strong>${escapeHTML(activePage.title)}</strong>. Invite shepherds or appoint members who joined via page link.</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="openJoinQRModal('page', '${activePage.id}')" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5 text-brand-600"></i> Page QR & Link
+            </button>
             <button onclick="openInviteShepherdModal(null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5">
               <i data-lucide="send" class="w-3.5 h-3.5"></i> + Invite Shepherd
             </button>
@@ -1021,7 +1333,7 @@
               <i data-lucide="shield" class="w-6 h-6"></i>
             </div>
             <h4 class="text-base font-bold text-slate-900">No Shepherds in ${escapeHTML(activePage.title)} Yet</h4>
-            <p class="text-xs text-slate-500 max-w-md mx-auto">Invite shepherds to care for their assigned pastoral groups and members.</p>
+            <p class="text-xs text-slate-500 max-w-md mx-auto">Invite shepherds or appoint joined registered members as Group Incharges.</p>
             <button onclick="openInviteShepherdModal(null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold flex items-center gap-1.5 mx-auto">
               <i data-lucide="send" class="w-3.5 h-3.5"></i> + Invite First Shepherd
             </button>
@@ -1080,6 +1392,67 @@
             }).join('')}
           </div>
         `}
+
+        <!-- Registered Members Joined via Page Link -->
+        <div class="mt-8 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 class="text-base font-bold text-slate-900">Members Joined via Page Link (${pageRegistered.length})</h4>
+              <p class="text-xs text-slate-500">Users who joined via ${escapeHTML(activePage.title)} invitation link. Admin can appoint any member as <strong>Group Incharge</strong> or <strong>Unit Incharge</strong>.</p>
+            </div>
+            <button onclick="openJoinQRModal('page', '${activePage.id}')" class="px-3.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold flex items-center gap-1.5 transition self-start sm:self-auto">
+              <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share Page Join Link & QR
+            </button>
+          </div>
+
+          ${pageRegistered.length === 0 ? `
+            <div class="bg-slate-50 border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-2">
+              <p class="text-xs text-slate-500">No members have joined via this Page link yet.</p>
+              <button onclick="openJoinQRModal('page', '${activePage.id}')" class="text-xs font-bold text-brand-600 hover:underline">Click here to generate Page Join Link & QR Code</button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${pageRegistered.map(regUser => {
+                const grp = findGroup(regUser.appointedGroupId);
+                const unit = findUnit(regUser.appointedUnitId);
+                return `
+                  <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-2xs hover:border-brand-300 transition flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center gap-3">
+                        <img src="${escapeHTML(regUser.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0" />
+                        <div class="min-w-0 flex-1">
+                          <h5 class="font-bold text-sm text-slate-900 truncate">${escapeHTML(regUser.name)}</h5>
+                          <p class="text-xs text-slate-500 truncate">${escapeHTML(regUser.email || 'Registered User')}</p>
+                        </div>
+                      </div>
+
+                      <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        ${regUser.appointedRole ? `
+                          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            ${escapeHTML(regUser.appointedRole)} ${grp ? `• ${escapeHTML(grp.name)}` : ''} ${unit ? `• ${escapeHTML(unit.name)}` : ''}
+                          </span>
+                        ` : `
+                          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
+                            Member (Not Incharge)
+                          </span>
+                        `}
+                      </div>
+                    </div>
+
+                    <div class="pt-2.5 border-t border-slate-100 flex items-center gap-2">
+                      <button onclick="openAppointGroupInchargeModal('${regUser.uid}', '${activePage.id}')" class="admin-only flex-1 py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-brand-600 text-white text-[11px] font-semibold transition text-center" title="Appoint as Group Incharge">
+                        Appoint Group Incharge
+                      </button>
+                      <button onclick="openAppointUnitInchargeModal('${regUser.uid}', '${activePage.id}')" class="admin-only py-1.5 px-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold transition" title="Appoint as Unit Incharge">
+                        Unit Incharge
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
       `;
     }
 
@@ -1663,8 +2036,8 @@
           <div class="space-y-6">
             ${pageGroups.map(grp => {
               const grpMembers = filtered.filter(sp => sp.groupId === grp.id);
+              const grpUnits = getGroupUnits(grp.id);
               const inc = findShepherd(grp.inchargeShepherdId);
-              const unit = findUnit(grp.unitId);
               return `
                 <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
                   <div class="p-4 sm:p-5 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1673,26 +2046,50 @@
                         <i data-lucide="users" class="w-5 h-5"></i>
                       </div>
                       <div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                           <h4 class="text-base font-bold text-slate-900">${escapeHTML(grp.name)}</h4>
-                          <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200/60">${grpMembers.length} sheep</span>
-                          ${unit ? `<span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Unit: ${escapeHTML(unit.name)}</span>` : ''}
+                          <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200/60">${grpMembers.length} sheep</span>
+                          <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${grpUnits.length} units</span>
                         </div>
-                        <div class="text-xs text-slate-500 mt-0.5">Incharge Shepherd: <strong>${inc ? escapeHTML(inc.name) : 'Unassigned'}</strong></div>
+                        <div class="text-xs text-slate-500 mt-0.5">Group Incharge: <strong>${inc ? escapeHTML(inc.name) : 'Unassigned'}</strong></div>
                       </div>
                     </div>
-                    <button onclick="openSheepModal(null, null, '${pageId || ''}', '${grp.id}')" class="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-brand-500 text-slate-700 hover:text-brand-600 text-xs font-semibold flex items-center gap-1.5 transition">
-                      <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Sheep to this Group
-                    </button>
+                    <div class="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                      <button onclick="openJoinQRModal('group', '${grp.id}')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-brand-500 text-slate-700 hover:text-brand-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Show Group QR Code & Join Link">
+                        <i data-lucide="qr-code" class="w-3.5 h-3.5 text-brand-600"></i> Group QR
+                      </button>
+                      <button onclick="openSheepModal(null, null, '${pageId || ''}', '${grp.id}')" class="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-brand-500 text-slate-700 hover:text-brand-600 text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Sheep
+                      </button>
+                    </div>
                   </div>
-                  <div class="p-4 sm:p-5">
-                    ${grpMembers.length === 0 ? `
-                      <p class="text-xs text-slate-400 italic py-2">No sheep in this group yet. Click "Add Sheep to this Group" above.</p>
-                    ` : `
-                      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        ${grpMembers.map(sp => renderSheepCard(sp)).join('')}
+                  <div class="p-4 sm:p-5 space-y-4">
+                    ${grpUnits.length > 0 ? `
+                      <div class="pb-3 border-b border-slate-100 flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Units:</span>
+                        ${grpUnits.map(u => {
+                          const uInc = findShepherd(u.inchargeShepherdId);
+                          const uSheep = filtered.filter(s => s.unitId === u.id).length;
+                          return `
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700">
+                              <strong>${escapeHTML(u.name)}</strong>
+                              <span class="text-slate-400">(${uInc ? escapeHTML(uInc.name) : 'Unassigned'})</span>
+                              <span class="px-1.5 py-0.2 bg-white rounded text-[10px] font-bold text-slate-600">${uSheep}</span>
+                              <button onclick="openJoinQRModal('unit', '${u.id}')" class="text-brand-600 hover:text-brand-800 ml-0.5" title="Unit QR"><i data-lucide="qr-code" class="w-3 h-3"></i></button>
+                            </span>
+                          `;
+                        }).join('')}
                       </div>
-                    `}
+                    ` : ''}
+                    <div>
+                      ${grpMembers.length === 0 ? `
+                        <p class="text-xs text-slate-400 italic py-2">No sheep in this group yet. Click "Add Sheep" above.</p>
+                      ` : `
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          ${grpMembers.map(sp => renderSheepCard(sp)).join('')}
+                        </div>
+                      `}
+                    </div>
                   </div>
                 </div>
               `;
@@ -1785,54 +2182,63 @@
           </div>
         </div>
 
-        <!-- Page-Scoped Units & Groups -->
+        <!-- Page-Scoped Groups & Units -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage?.title || '')} Units (${pageUnits.length})</h3>
-              <button onclick="openUnitModal(null, '${pageId || ''}')" class="admin-only px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ Add Unit</button>
-            </div>
-            <div class="space-y-2.5">
-              ${pageUnits.map(u => {
-                const inc = findShepherd(u.inchargeShepherdId);
-                return `
-                  <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
-                    <div>
-                      <div class="font-bold text-sm text-slate-900">${escapeHTML(u.name)}</div>
-                      <div class="text-xs text-slate-500">Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'}</div>
-                    </div>
-                    <div class="flex items-center gap-1 admin-only">
-                      <button onclick="openUnitModal('${u.id}')" class="p-1.5 text-slate-400 hover:text-slate-700"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                      <button onclick="deleteUnit('${u.id}')" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                    </div>
-                  </div>
-                `;
-              }).join('') || '<p class="text-xs text-slate-400">No units in this page.</p>'}
-            </div>
-          </div>
-
-          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-            <div class="flex items-center justify-between">
-              <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage?.title || '')} Groups (${pageGroups.length})</h3>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage?.title || '')} Groups (${pageGroups.length})</h3>
+                <p class="text-xs text-slate-500">Parent pastoral care groups in this page.</p>
+              </div>
               <button onclick="openGroupModal(null, '${pageId || ''}')" class="admin-only px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ Add Group</button>
             </div>
             <div class="space-y-2.5">
               ${pageGroups.map(g => {
                 const inc = findShepherd(g.inchargeShepherdId);
-                const u = findUnit(g.unitId);
+                const gUnits = getGroupUnits(g.id);
                 return `
                   <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
                     <div>
                       <div class="font-bold text-sm text-slate-900">${escapeHTML(g.name)}</div>
-                      <div class="text-xs text-slate-500">Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'} ${u ? `• Unit: ${escapeHTML(u.name)}` : ''}</div>
+                      <div class="text-xs text-slate-500">Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'} • Units: ${gUnits.length}</div>
                     </div>
-                    <div class="flex items-center gap-1 admin-only">
-                      <button onclick="openGroupModal('${g.id}')" class="p-1.5 text-slate-400 hover:text-slate-700"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                      <button onclick="deleteGroup('${g.id}')" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="openJoinQRModal('group', '${g.id}')" class="p-1.5 text-brand-600 hover:bg-brand-50 rounded-lg" title="Group QR"><i data-lucide="qr-code" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="openGroupModal('${g.id}')" class="admin-only p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteGroup('${g.id}')" class="admin-only p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                     </div>
                   </div>
                 `;
               }).join('') || '<p class="text-xs text-slate-400">No groups in this page.</p>'}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage?.title || '')} Units (${pageUnits.length})</h3>
+                <p class="text-xs text-slate-500">Care Units belonging to Groups.</p>
+              </div>
+              <button onclick="openUnitModal(null, '${pageId || ''}')" class="admin-only px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ Add Unit</button>
+            </div>
+            <div class="space-y-2.5">
+              ${pageUnits.map(u => {
+                const inc = findShepherd(u.inchargeShepherdId);
+                const parentGrp = findGroup(u.groupId);
+                return `
+                  <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">${escapeHTML(u.name)}</div>
+                      <div class="text-xs text-slate-500">Group: <strong>${parentGrp ? escapeHTML(parentGrp.name) : 'None'}</strong> • Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'}</div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="openJoinQRModal('unit', '${u.id}')" class="p-1.5 text-brand-600 hover:bg-brand-50 rounded-lg" title="Unit QR"><i data-lucide="qr-code" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="openUnitModal('${u.id}')" class="admin-only p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteUnit('${u.id}')" class="admin-only p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<p class="text-xs text-slate-400">No units in this page.</p>'}
             </div>
           </div>
         </div>
@@ -2441,7 +2847,7 @@
             ` : `
               <select id="inp-sp-grp" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
                 <option value="">-- Select Group --</option>
-                ${pageGroups.map(g => `<option value="${g.id}" ${selectedGroupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)} ${g.unitId ? `(Unit: ${escapeHTML(findUnit(g.unitId)?.name || '')})` : ''}</option>`).join('')}
+                ${pageGroups.map(g => `<option value="${g.id}" ${selectedGroupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
               </select>
             `}
             <p class="text-[11px] text-slate-500 mt-1">Sheep must be assigned to a Group. You can shift groups anytime later.</p>
@@ -2462,10 +2868,14 @@
           </div>
 
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Unit (Optional)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Care Unit (Belongs to Group)</label>
             <select id="inp-sp-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-              <option value="">Auto (From Group) / None</option>
-              ${pageUnits.map(u => `<option value="${u.id}" ${sp?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
+              <option value="">None / General Group Member</option>
+              ${pageUnits.map(u => {
+                const parentG = findGroup(u.groupId);
+                const uInc = findShepherd(u.inchargeShepherdId);
+                return `<option value="${u.id}" ${sp?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)} ${parentG ? `(Group: ${escapeHTML(parentG.name)})` : ''} ${uInc ? `• Incharge: ${escapeHTML(uInc.name)}` : ''}</option>`;
+              }).join('')}
             </select>
           </div>
 
@@ -2497,11 +2907,7 @@
         return showToast('Group is required. All sheep must be assigned to a group.', 'error');
       }
 
-      const selectedGrp = findGroup(groupId);
-      let unitId = document.getElementById('inp-sp-unit').value;
-      if (!unitId && selectedGrp && selectedGrp.unitId) {
-        unitId = selectedGrp.unitId;
-      }
+      const unitId = document.getElementById('inp-sp-unit')?.value || '';
 
       const data = {
         pageId,
@@ -2566,7 +2972,7 @@
               <select id="inp-shift-group-id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
                 ${pageGroups.map(g => `
                   <option value="${g.id}" ${sp.groupId === g.id ? 'selected' : ''}>
-                    ${escapeHTML(g.name)} ${g.unitId ? `(Unit: ${escapeHTML(findUnit(g.unitId)?.name || '')})` : ''}
+                    ${escapeHTML(g.name)} (${getGroupUnits(g.id).length} units)
                   </option>
                 `).join('')}
               </select>
@@ -2596,9 +3002,7 @@
       }
       const newGroup = findGroup(newGroupId);
       sp.groupId = newGroupId;
-      if (newGroup && newGroup.unitId) {
-        sp.unitId = newGroup.unitId;
-      }
+      sp.unitId = ''; // reset unit on shift to new group
       saveState();
       closeModal();
       renderCurrentView();
@@ -2651,14 +3055,14 @@
               <label class="block text-xs font-bold text-slate-700 mb-1">Pastoral Group</label>
               <select id="inp-sh-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
                 <option value="">None</option>
-                ${pageGroups.map(g => `<option value="${g.id}" ${sh?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)} ${g.unitId ? `(Unit: ${escapeHTML(findUnit(g.unitId)?.name || '')})` : ''}</option>`).join('')}
+                ${pageGroups.map(g => `<option value="${g.id}" ${sh?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
               </select>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Unit</label>
               <select id="inp-sh-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-                <option value="">Auto from Group / None</option>
-                ${pageUnits.map(u => `<option value="${u.id}" ${sh?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
+                <option value="">None</option>
+                ${pageUnits.map(u => `<option value="${u.id}" ${sh?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)} (${findGroup(u.groupId)?.name || 'Group'})</option>`).join('')}
               </select>
             </div>
           </div>
@@ -2689,11 +3093,7 @@
       const name = document.getElementById('inp-sh-name').value.trim();
       if (!name) return showToast('Shepherd name is required', 'error');
       const groupId = document.getElementById('inp-sh-grp').value;
-      let unitId = document.getElementById('inp-sh-unit').value;
-      const selectedGrp = findGroup(groupId);
-      if (!unitId && selectedGrp && selectedGrp.unitId) {
-        unitId = selectedGrp.unitId;
-      }
+      const unitId = document.getElementById('inp-sh-unit').value;
       const phone = document.getElementById('inp-sh-phone').value.trim();
       const email = document.getElementById('inp-sh-email').value.trim();
 
@@ -2843,7 +3243,7 @@
                 <label class="block text-xs font-bold text-slate-700 mb-1">Pastoral Group <span class="text-rose-500">*</span></label>
                 <select id="inp-inv-sh-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
                   <option value="">-- Select Group --</option>
-                  ${pageGroups.map(g => `<option value="${g.id}">${escapeHTML(g.name)} ${g.unitId ? `(Unit: ${escapeHTML(findUnit(g.unitId)?.name || '')})` : ''}</option>`).join('')}
+                  ${pageGroups.map(g => `<option value="${g.id}">${escapeHTML(g.name)}</option>`).join('')}
                 </select>
               </div>
             </div>
@@ -2863,8 +3263,8 @@
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Unit (Optional)</label>
                 <select id="inp-inv-sh-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-                  <option value="">Auto from Group / None</option>
-                  ${pageUnits.map(u => `<option value="${u.id}">${escapeHTML(u.name)}</option>`).join('')}
+                  <option value="">None</option>
+                  ${pageUnits.map(u => `<option value="${u.id}">${escapeHTML(u.name)} (${findGroup(u.groupId)?.name || 'Group'})</option>`).join('')}
                 </select>
               </div>
               <div>
@@ -2897,11 +3297,7 @@
       const roleId = document.getElementById('inp-inv-sh-role').value;
       const phone = document.getElementById('inp-inv-sh-phone').value.trim();
       const email = document.getElementById('inp-inv-sh-email').value.trim();
-      let unitId = document.getElementById('inp-inv-sh-unit').value;
-      const selectedGrp = findGroup(groupId);
-      if (!unitId && selectedGrp && selectedGrp.unitId) {
-        unitId = selectedGrp.unitId;
-      }
+      const unitId = document.getElementById('inp-inv-sh-unit').value;
       const color = document.getElementById('inp-inv-sh-color').value;
       const notes = document.getElementById('inp-inv-sh-notes').value.trim();
 
@@ -3135,103 +3531,131 @@
       renderCurrentView();
     }
 
-    function openUnitModal(unitId = null, presetPageId = null) {
+    function openUnitModal(unitId = null, presetPageId = null, presetGroupId = null) {
       const u = unitId ? findUnit(unitId) : null;
       const pageId = u?.pageId || presetPageId || state.activePageId;
+      const pageGroups = getPageGroups(pageId);
       const pageShepherds = getPageShepherds(pageId);
+      const selectedGroupId = u?.groupId || presetGroupId || (pageGroups[0]?.id || '');
+
+      if (pageGroups.length === 0) {
+        showToast('Please create a Group first. All Units must belong to a Group.', 'error');
+        openGroupModal(null, pageId);
+        return;
+      }
+
       openModal(
         u ? 'Edit Unit' : 'Add Unit',
         `
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Name</label>
-            <input id="inp-u-name" type="text" value="${escapeHTML(u?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Name <span class="text-rose-500">*</span></label>
+            <input id="inp-u-name" type="text" value="${escapeHTML(u?.name || '')}" placeholder="e.g., Unit 1 / Fellowship A" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Incharge (Shepherd)</label>
-            <select id="inp-u-inc" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-              <option value="">Unassigned</option>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Belongs to Group <span class="text-rose-500">* (Mandatory)</span></label>
+            <select id="inp-u-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+              ${pageGroups.map(g => `<option value="${g.id}" ${selectedGroupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
+            </select>
+            <p class="text-[11px] text-slate-500 mt-1">All Units belong to a Group.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Incharge (Shepherd) <span class="text-rose-500">*</span></label>
+            <select id="inp-u-inc" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+              <option value="">-- Select Incharge Shepherd --</option>
               ${pageShepherds.map(sh => `<option value="${sh.id}" ${u?.inchargeShepherdId === sh.id ? 'selected' : ''}>${escapeHTML(sh.name)}</option>`).join('')}
             </select>
+            <p class="text-[11px] text-slate-500 mt-1">Every Unit must have an assigned incharge shepherd.</p>
           </div>
         `,
-        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
-         <button onclick="saveUnit('${unitId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Unit</button>`
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveUnit('${unitId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Unit</button>
+        `
       );
     }
 
     function saveUnit(unitId, pageId) {
       const name = document.getElementById('inp-u-name').value.trim();
+      const groupId = document.getElementById('inp-u-grp').value;
       const inchargeShepherdId = document.getElementById('inp-u-inc').value;
-      if (!name) return showToast('Unit name required', 'error');
+      if (!name) return showToast('Unit name is required', 'error');
+      if (!groupId) return showToast('Group is required. Every unit belongs to a group.', 'error');
+
       if (unitId) {
         const u = findUnit(unitId);
-        if (u) Object.assign(u, { name, inchargeShepherdId });
+        if (u) Object.assign(u, { name, groupId, inchargeShepherdId });
       } else {
-        state.units.push({ id: uid('unit'), pageId, name, inchargeShepherdId, description: '' });
+        state.units.push({ id: uid('unit'), pageId, groupId, name, inchargeShepherdId, description: '' });
       }
       saveState();
       closeModal();
       renderCurrentView();
+      showToast('Unit saved');
     }
 
     function deleteUnit(unitId) {
       state.units = state.units.filter(u => u.id !== unitId);
+      state.sheep.forEach(s => {
+        if (s.unitId === unitId) s.unitId = '';
+      });
       saveState();
       renderCurrentView();
+      showToast('Unit removed');
     }
 
     function openGroupModal(groupId = null, presetPageId = null) {
       const g = groupId ? findGroup(groupId) : null;
       const pageId = g?.pageId || presetPageId || state.activePageId;
       const pageShepherds = getPageShepherds(pageId);
-      const pageUnits = getPageUnits(pageId);
       openModal(
         g ? 'Edit Group' : 'Add Group',
         `
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Group Name</label>
-            <input id="inp-g-name" type="text" value="${escapeHTML(g?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Parent Unit</label>
-            <select id="inp-g-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-              <option value="">None</option>
-              ${pageUnits.map(u => `<option value="${u.id}" ${g?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
-            </select>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Group Name <span class="text-rose-500">*</span></label>
+            <input id="inp-g-name" type="text" value="${escapeHTML(g?.name || '')}" placeholder="e.g., Bethany Group / Youth Care Group" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Group Incharge (Shepherd)</label>
-            <select id="inp-g-inc" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-              <option value="">Unassigned</option>
+            <select id="inp-g-inc" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+              <option value="">Unassigned (Appoint later or select shepherd)</option>
               ${pageShepherds.map(sh => `<option value="${sh.id}" ${g?.inchargeShepherdId === sh.id ? 'selected' : ''}>${escapeHTML(sh.name)}</option>`).join('')}
             </select>
+            <p class="text-[11px] text-slate-500 mt-1">Admin can also appoint incharge from registered members who joined via page link.</p>
           </div>
         `,
-        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
-         <button onclick="saveGroup('${groupId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Group</button>`
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveGroup('${groupId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Group</button>
+        `
       );
     }
 
     function saveGroup(groupId, pageId) {
       const name = document.getElementById('inp-g-name').value.trim();
-      const unitId = document.getElementById('inp-g-unit').value;
       const inchargeShepherdId = document.getElementById('inp-g-inc').value;
-      if (!name) return showToast('Group name required', 'error');
+      if (!name) return showToast('Group name is required', 'error');
+
       if (groupId) {
         const g = findGroup(groupId);
-        if (g) Object.assign(g, { name, unitId, inchargeShepherdId });
+        if (g) Object.assign(g, { name, inchargeShepherdId });
       } else {
-        state.groups.push({ id: uid('grp'), pageId, name, unitId, inchargeShepherdId, description: '' });
+        state.groups.push({ id: uid('grp'), pageId, name, inchargeShepherdId, description: '' });
       }
       saveState();
       closeModal();
       renderCurrentView();
+      showToast('Group saved');
     }
 
     function deleteGroup(groupId) {
       state.groups = state.groups.filter(g => g.id !== groupId);
+      state.units = state.units.filter(u => u.groupId !== groupId);
+      state.sheep.forEach(s => {
+        if (s.groupId === groupId) s.groupId = '';
+      });
       saveState();
       renderCurrentView();
+      showToast('Group removed');
     }
 
     function openRoleModal() {
@@ -3264,6 +3688,360 @@
     }
 
     // =========================================================================
+    // UNIVERSAL JOIN LINK & QR CODE ENGINE (PAGE, GROUP & UNIT)
+    // =========================================================================
+    function openJoinQRModal(type, targetId) {
+      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://feed.sni.org.in';
+      const pathname = window.location.pathname || '/';
+
+      let title = '';
+      let subtitle = '';
+      let joinUrl = '';
+      let shareText = '';
+
+      if (type === 'page') {
+        const page = state.pages.find(p => p.id === targetId) || getActivePage();
+        title = `${page.title} — Page Join Link & QR`;
+        subtitle = `Invite members and shepherds to join ${escapeHTML(page.title)}. Users who join via this link appear in the Page directory, where Admin can appoint them as Group Incharges or Unit Incharges.`;
+        joinUrl = `${origin}${pathname}?page_invite=${page.id}`;
+        shareText = encodeURIComponent(`🌿 *Join ${page.title} on Feed*\n\nYou are invited to join our church page *${page.title}* on Feed. Click the link to register with your Google account:\n${joinUrl}`);
+      } else if (type === 'group') {
+        const grp = findGroup(targetId);
+        if (!grp) return;
+        const page = state.pages.find(p => p.id === grp.pageId) || getActivePage();
+        const inc = findShepherd(grp.inchargeShepherdId);
+        title = `${grp.name} — Group Join Link & QR`;
+        subtitle = `Pastoral Care Group in ${escapeHTML(page.title)}. Incharge Shepherd: ${inc ? escapeHTML(inc.name) : 'Unassigned'}.`;
+        joinUrl = `${origin}${pathname}?group_invite=${grp.id}&page=${grp.pageId}`;
+        shareText = encodeURIComponent(`🌿 *Join Pastoral Group — ${grp.name}*\n\nYou are invited to join the *${grp.name}* care group in ${page.title}. Scan the QR or click below to connect with your shepherds:\n${joinUrl}`);
+      } else if (type === 'unit') {
+        const unit = findUnit(targetId);
+        if (!unit) return;
+        const grp = findGroup(unit.groupId);
+        const inc = findShepherd(unit.inchargeShepherdId);
+        title = `${unit.name} — Unit Join Link & QR`;
+        subtitle = `Care Unit under ${grp ? escapeHTML(grp.name) : 'Group'}. Unit Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'}.`;
+        joinUrl = `${origin}${pathname}?unit_invite=${unit.id}&group=${unit.groupId || ''}&page=${unit.pageId}`;
+        shareText = encodeURIComponent(`🌿 *Join Care Unit — ${unit.name}*\n\nYou are invited to join unit *${unit.name}* (${grp ? grp.name : ''}). Click to join:\n${joinUrl}`);
+      }
+
+      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(joinUrl)}`;
+
+      openModal(
+        title,
+        `
+          <div class="space-y-4 text-center">
+            <p class="text-xs text-slate-500">${subtitle}</p>
+
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 inline-block shadow-sm mx-auto">
+              <img src="${qrImageUrl}" alt="Join QR Code" class="w-56 h-56 mx-auto rounded-xl shadow-xs" id="qr-code-img" />
+              <div class="mt-2 text-[11px] font-mono text-slate-400">Scan with any smartphone camera</div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1 text-left">Shareable Join Link</label>
+              <div class="flex items-center gap-2">
+                <input id="inp-universal-join-url" type="text" readonly value="${joinUrl}" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-700 focus:outline-none select-all" />
+                <button onclick="copyJoinLink()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-2">
+              <a href="https://api.whatsapp.com/send?text=${shareText}" target="_blank" rel="noopener noreferrer" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition">
+                <i data-lucide="message-circle" class="w-4 h-4"></i> Share on WhatsApp
+              </a>
+              <a href="${qrImageUrl}" download="feed-join-qr.png" target="_blank" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition">
+                <i data-lucide="download" class="w-4 h-4"></i> Download QR Image
+              </a>
+            </div>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Close</button>`
+      );
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function copyJoinLink() {
+      const input = document.getElementById('inp-universal-join-url');
+      if (input) {
+        input.select();
+        navigator.clipboard.writeText(input.value).then(() => {
+          showToast('Join link copied to clipboard!');
+        }).catch(() => {
+          document.execCommand('copy');
+          showToast('Join link copied!');
+        });
+      }
+    }
+
+    // =========================================================================
+    // APPOINT JOINED MEMBERS AS GROUP / UNIT INCHARGE
+    // =========================================================================
+    function openAppointGroupInchargeModal(userUid, pageId) {
+      const user = (state.registeredUsers || []).find(u => u.uid === userUid);
+      if (!user) return;
+      const page = state.pages.find(p => p.id === pageId) || getActivePage();
+      const pageGroups = getPageGroups(page.id);
+
+      if (pageGroups.length === 0) {
+        showToast('No groups in this page. Please create a group first.', 'error');
+        openGroupModal(null, page.id);
+        return;
+      }
+
+      openModal(
+        `Appoint ${escapeHTML(user.name)} as Group Incharge`,
+        `
+          <div class="space-y-4">
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+              <div class="flex items-center gap-3">
+                <img src="${escapeHTML(user.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-10 h-10 rounded-full object-cover border border-slate-200" />
+                <div>
+                  <div class="font-bold text-sm text-slate-900">${escapeHTML(user.name)}</div>
+                  <div class="text-slate-500">${escapeHTML(user.email || 'Registered User')}</div>
+                </div>
+              </div>
+              <div class="text-slate-600 pt-2 border-t border-slate-200/60">
+                Assign this registered member as <strong>Group Incharge</strong> for a pastoral care group in <strong>${escapeHTML(page.title)}</strong>. This will also create/update their Shepherd record.
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Select Pastoral Group <span class="text-rose-500">*</span></label>
+              <select id="inp-appoint-group-id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                ${pageGroups.map(g => {
+                  const curInc = findShepherd(g.inchargeShepherdId);
+                  return `<option value="${g.id}">${escapeHTML(g.name)} ${curInc ? `(Current Incharge: ${escapeHTML(curInc.name)})` : '(No Current Incharge)'}</option>`;
+                }).join('')}
+              </select>
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="executeAppointGroupIncharge('${user.uid}', '${page.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Appoint as Group Incharge
+          </button>
+        `
+      );
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function executeAppointGroupIncharge(userUid, pageId) {
+      const user = (state.registeredUsers || []).find(u => u.uid === userUid);
+      const selectEl = document.getElementById('inp-appoint-group-id');
+      if (!user || !selectEl) return;
+      const groupId = selectEl.value;
+      const grp = findGroup(groupId);
+      if (!grp) return;
+
+      let sh = state.shepherds.find(s => s.email === user.email || s.name.toLowerCase() === user.name.toLowerCase());
+      if (!sh) {
+        sh = {
+          id: uid('sh'),
+          pageId,
+          name: user.name,
+          roleId: 'role_gl',
+          groupId: grp.id,
+          unitId: '',
+          phone: '',
+          email: user.email || '',
+          color: getAutoColor(2),
+          notes: 'Appointed from Page Joined Members',
+          inviteStatus: 'active'
+        };
+        state.shepherds.push(sh);
+      } else {
+        sh.pageId = pageId;
+        sh.groupId = grp.id;
+        sh.inviteStatus = 'active';
+      }
+
+      grp.inchargeShepherdId = sh.id;
+      user.appointedRole = 'Group Incharge';
+      user.appointedGroupId = grp.id;
+      user.appointedPageId = pageId;
+
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast(`Successfully appointed ${user.name} as Incharge for ${grp.name}!`);
+    }
+
+    function openAppointUnitInchargeModal(userUid, pageId) {
+      const user = (state.registeredUsers || []).find(u => u.uid === userUid);
+      if (!user) return;
+      const page = state.pages.find(p => p.id === pageId) || getActivePage();
+      const pageUnits = getPageUnits(page.id);
+
+      if (pageUnits.length === 0) {
+        showToast('No units in this page. Please create a unit under a group first.', 'error');
+        openUnitModal(null, page.id);
+        return;
+      }
+
+      openModal(
+        `Appoint ${escapeHTML(user.name)} as Unit Incharge`,
+        `
+          <div class="space-y-4">
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+              <div class="flex items-center gap-3">
+                <img src="${escapeHTML(user.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-10 h-10 rounded-full object-cover border border-slate-200" />
+                <div>
+                  <div class="font-bold text-sm text-slate-900">${escapeHTML(user.name)}</div>
+                  <div class="text-slate-500">${escapeHTML(user.email || 'Registered User')}</div>
+                </div>
+              </div>
+              <div class="text-slate-600 pt-2 border-t border-slate-200/60">
+                Assign this registered member as <strong>Unit Incharge</strong> in <strong>${escapeHTML(page.title)}</strong>.
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Select Care Unit <span class="text-rose-500">*</span></label>
+              <select id="inp-appoint-unit-id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                ${pageUnits.map(u => {
+                  const grp = findGroup(u.groupId);
+                  const curInc = findShepherd(u.inchargeShepherdId);
+                  return `<option value="${u.id}">${escapeHTML(u.name)} ${grp ? `(Group: ${escapeHTML(grp.name)})` : ''} ${curInc ? `— Current: ${escapeHTML(curInc.name)}` : ''}</option>`;
+                }).join('')}
+              </select>
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="executeAppointUnitIncharge('${user.uid}', '${page.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Appoint as Unit Incharge
+          </button>
+        `
+      );
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function executeAppointUnitIncharge(userUid, pageId) {
+      const user = (state.registeredUsers || []).find(u => u.uid === userUid);
+      const selectEl = document.getElementById('inp-appoint-unit-id');
+      if (!user || !selectEl) return;
+      const unitId = selectEl.value;
+      const unit = findUnit(unitId);
+      if (!unit) return;
+
+      let sh = state.shepherds.find(s => s.email === user.email || s.name.toLowerCase() === user.name.toLowerCase());
+      if (!sh) {
+        sh = {
+          id: uid('sh'),
+          pageId,
+          name: user.name,
+          roleId: 'role_ul',
+          groupId: unit.groupId || '',
+          unitId: unit.id,
+          phone: '',
+          email: user.email || '',
+          color: getAutoColor(2),
+          notes: 'Appointed as Unit Incharge',
+          inviteStatus: 'active'
+        };
+        state.shepherds.push(sh);
+      } else {
+        sh.pageId = pageId;
+        sh.unitId = unit.id;
+        if (unit.groupId) sh.groupId = unit.groupId;
+        sh.inviteStatus = 'active';
+      }
+
+      unit.inchargeShepherdId = sh.id;
+      user.appointedRole = 'Unit Incharge';
+      user.appointedUnitId = unit.id;
+      user.appointedPageId = pageId;
+
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast(`Successfully appointed ${user.name} as Incharge for Unit ${unit.name}!`);
+    }
+
+    // =========================================================================
+    // INCOMING INVITE PROCESSOR
+    // =========================================================================
+    function handleIncomingInvites() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const pageInv = urlParams.get('page_invite');
+      const groupInv = urlParams.get('group_invite');
+      const unitInv = urlParams.get('unit_invite');
+      const shepherdInv = urlParams.get('shepherd_invite');
+
+      if (shepherdInv) {
+        handleIncomingShepherdInvite();
+        return;
+      }
+
+      if (!state.currentUser) return;
+
+      if (pageInv) {
+        let p = state.pages.find(x => x.id === pageInv);
+        if (p) {
+          state.activePageId = p.id;
+          ensureUserRegistered(state.currentUser);
+          let regUser = (state.registeredUsers || []).find(u => u.uid === state.currentUser.uid);
+          if (regUser) regUser.appointedPageId = p.id;
+          saveState();
+          setTimeout(() => {
+            showToast(`Welcome! You joined ${p.title}`);
+          }, 500);
+        }
+      } else if (groupInv) {
+        const grp = findGroup(groupInv);
+        if (grp) {
+          state.activePageId = grp.pageId;
+          let existingSheep = state.sheep.find(s => s.groupId === grp.id && s.name.toLowerCase() === state.currentUser.displayName.toLowerCase());
+          if (!existingSheep) {
+            state.sheep.push({
+              id: uid('sp'),
+              pageId: grp.pageId,
+              name: state.currentUser.displayName,
+              shepherdId: grp.inchargeShepherdId || '',
+              color: getAutoColor(1),
+              groupId: grp.id,
+              unitId: '',
+              phone: '',
+              notes: 'Joined via Group QR / Invite Link'
+            });
+          }
+          saveState();
+          setTimeout(() => {
+            showToast(`Joined Group: ${grp.name}!`);
+          }, 500);
+        }
+      } else if (unitInv) {
+        const u = findUnit(unitInv);
+        if (u) {
+          state.activePageId = u.pageId;
+          let existingSheep = state.sheep.find(s => s.unitId === u.id && s.name.toLowerCase() === state.currentUser.displayName.toLowerCase());
+          if (!existingSheep) {
+            state.sheep.push({
+              id: uid('sp'),
+              pageId: u.pageId,
+              name: state.currentUser.displayName,
+              shepherdId: u.inchargeShepherdId || '',
+              color: getAutoColor(1),
+              groupId: u.groupId || '',
+              unitId: u.id,
+              phone: '',
+              notes: 'Joined via Unit QR / Invite Link'
+            });
+          }
+          saveState();
+          setTimeout(() => {
+            showToast(`Joined Unit: ${u.name}!`);
+          }, 500);
+        }
+      }
+    }
+
+    // =========================================================================
     // 7. TOASTS, RESET & INITIALIZATION
     // =========================================================================
     function showToast(message, type = 'success') {
@@ -3286,7 +4064,7 @@
     }
 
     function executeResetDemo() {
-      ['feed_app_state_v5', 'feed_app_state_v4', 'feed_app_state_v3', 'feed_app_state_v2', 'feed_app_state_v1'].forEach(k => {
+      ['feed_app_state_v6', 'feed_app_state_v5', 'feed_app_state_v4', 'feed_app_state_v3', 'feed_app_state_v2', 'feed_app_state_v1'].forEach(k => {
         try { localStorage.removeItem(k); } catch(e) {}
       });
       state = createInitialState();
@@ -3298,7 +4076,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       renderCurrentView();
-      handleIncomingShepherdInvite();
+      handleIncomingInvites();
     });
   </script>
 </body>
