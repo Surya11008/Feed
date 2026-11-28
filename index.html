@@ -414,43 +414,7 @@
       }
     }
 
-    function loginWithGoogle() {
-      if (typeof firebase === 'undefined' || !firebase.auth) {
-        showToast('Firebase not available. Please refresh.', 'error');
-        return;
-      }
-      const provider = new firebase.auth.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      firebase.auth().signInWithPopup(provider)
-        .then((result) => {
-          const u = result.user;
-          // Every Google login = regular member; admin is ONLY via admin credentials
-          state.currentUser = {
-            uid: u.uid,
-            displayName: u.displayName || u.email?.split('@')[0] || 'Member',
-            email: u.email || '',
-            photoURL: u.photoURL || '',
-            role: 'member'
-          };
-          ensureUserRegistered(state.currentUser);
-          // Persist user to Firestore for live-sync across all sessions
-          syncUserToFirestore(state.currentUser);
-          saveState();
-          closeModal();
-          renderCurrentView();
-          handleIncomingInvites();
-          showToast(`Welcome, ${state.currentUser.displayName}! You joined as a registered member.`);
-          logAnalyticsEvent('login_google_success', { email: u.email });
-        })
-        .catch((err) => {
-          console.warn('Google Popup sign-in error:', err);
-          if (err.code === 'auth/popup-blocked') {
-            firebase.auth().signInWithRedirect(provider);
-          } else {
-            showToast(err.message || 'Google Sign-in was cancelled', 'error');
-          }
-        });
-    }
+
 
     // =========================================================================
     // FIRESTORE REAL-TIME SYNC
@@ -573,33 +537,11 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    function logoutGoogle() {
-      if (typeof firebase !== 'undefined' && firebase.auth) {
-        firebase.auth().signOut().catch(() => {});
-      }
+    function logout() {
       state.currentUser = null;
       saveState();
       renderCurrentView();
       showToast('Signed out');
-    }
-
-    if (typeof firebase !== 'undefined' && firebase.auth) {
-      try {
-        firebase.auth().onAuthStateChanged((user) => {
-          if (user) {
-            state.currentUser = {
-              uid: user.uid,
-              displayName: user.displayName || user.email?.split('@')[0] || 'Member',
-              email: user.email || '',
-              photoURL: user.photoURL || ''
-            };
-            ensureUserRegistered(state.currentUser);
-            saveState();
-            renderCurrentView();
-            handleIncomingInvites();
-          }
-        });
-      } catch (e) {}
     }
 
     function updateUserAuthSlot() {
@@ -621,7 +563,7 @@
                   <span class="w-1.5 h-1.5 rounded-full bg-brand-500"></span> ${escapeHTML(roleBadge)}
                 </div>
               </div>
-              <button onclick="logoutGoogle()" title="Sign Out" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition ml-1">
+              <button onclick="logout()" title="Sign Out" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition ml-1">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -632,10 +574,6 @@
               <button onclick="openAdminLoginModal()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
                 <i data-lucide="key" class="w-3.5 h-3.5 text-slate-500"></i>
                 <span class="hidden sm:inline">Admin</span>
-              </button>
-              <button onclick="loginWithGoogle()" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition">
-                <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
-                <span>Sign In</span>
               </button>
             </div>
           `;
@@ -656,7 +594,7 @@
                   <div class="text-[10px] text-brand-600 font-medium truncate">${escapeHTML(roleBadge)}</div>
                 </div>
               </div>
-              <button onclick="logoutGoogle()" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition shrink-0" title="Sign Out">
+              <button onclick="logout()" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition shrink-0" title="Sign Out">
                 <i data-lucide="log-out" class="w-4 h-4"></i>
               </button>
             </div>
@@ -666,9 +604,6 @@
             <div class="space-y-1.5">
               <button onclick="openAdminLoginModal()" class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition">
                 <i data-lucide="key" class="w-3.5 h-3.5"></i> Admin ID Login
-              </button>
-              <button onclick="loginWithGoogle()" class="w-full py-1.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition">
-                <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign in with Google
               </button>
             </div>
           `;
@@ -739,21 +674,7 @@
             </button>
           </div>
 
-          <!-- Google Sign In Card -->
-          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3.5">
-            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Registered Members & Shepherds</div>
-            <button onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-bold flex items-center justify-center gap-3 shadow-2xs transition">
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-              </svg>
-              <span>Sign In with Google</span>
-            </button>
 
-
-          </div>
 
           <div class="text-xs text-slate-400 flex items-center justify-center gap-2">
             <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>
