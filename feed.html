@@ -1,0 +1,2724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feed — Pastoral Care, Subjects & Shepherd Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .progress-fill { transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+    body.editor-mode .admin-only { display: none !important; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-100 selection:text-brand-900">
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Mobile Backdrop -->
+    <div id="mobile-backdrop" onclick="closeMobileSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden backdrop-blur-xs"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out">
+      <!-- Brand Header -->
+      <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-indigo-700 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="sprout" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="font-extrabold text-lg tracking-tight text-slate-900 leading-none">Feed</h1>
+            <p class="text-xs text-slate-400 mt-1 font-medium">Pastoral Care & Tasks</p>
+          </div>
+        </div>
+        <button onclick="closeMobileSidebar()" class="lg:hidden p-2 text-slate-400 hover:text-slate-600 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Mode Switcher (Admin vs Editor) -->
+      <div class="px-4 pt-4">
+        <div class="bg-slate-100 p-1 rounded-xl grid grid-cols-2 gap-1 text-xs font-semibold">
+          <button id="btn-mode-admin" onclick="setMode('admin')" class="py-2 px-3 rounded-lg bg-white text-brand-700 shadow-2xs transition flex items-center justify-center gap-1.5">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Admin
+          </button>
+          <button id="btn-mode-editor" onclick="setMode('editor')" class="py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="user-pen" class="w-3.5 h-3.5"></i> Editor
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Navigation Links -->
+      <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Workspace</div>
+
+        <button onclick="navigate('pages')" data-nav="pages" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          <span>Pages & Projects</span>
+        </button>
+
+        <button onclick="navigate('tasks-scope')" data-nav="tasks-scope" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="check-square" class="w-4 h-4"></i>
+          <span>Personal / Group / Unit</span>
+        </button>
+
+        <button onclick="navigate('shepherd-rooms')" data-nav="shepherd-rooms" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="door-open" class="w-4 h-4"></i>
+          <span>Shepherd Rooms</span>
+          <span id="nav-shepherd-count" class="ml-auto text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">0</span>
+        </button>
+
+        <button onclick="navigate('sheep-progress')" data-nav="sheep-progress" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>Members (Sheep)</span>
+          <span id="nav-sheep-count" class="ml-auto text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">0</span>
+        </button>
+
+        <button onclick="navigate('reminders')" data-nav="reminders" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="bell-ring" class="w-4 h-4"></i>
+          <span>Reminders & Repeat</span>
+          <span id="nav-reminder-count" class="ml-auto text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">0</span>
+        </button>
+
+        <div class="pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">Setup & Global Lists</div>
+
+        <button onclick="navigate('directory')" data-nav="directory" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="folder-cog" class="w-4 h-4"></i>
+          <span>Subjects, Groups & Roles</span>
+        </button>
+
+        <!-- Quick Page Selector in Sidebar -->
+        <div class="pt-4 pb-1 px-3 flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pages (Isolated)</span>
+          <button onclick="openPageModal()" class="admin-only text-xs font-semibold text-brand-600 hover:text-brand-700">+ Page</button>
+        </div>
+        <div id="sidebar-pages-list" class="space-y-1"></div>
+      </nav>
+
+      <!-- Footer Actions -->
+      <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+        <span>Auto-saved locally</span>
+        <button onclick="confirmResetDemo()" class="text-slate-500 hover:text-rose-600 font-medium transition">Reset Demo</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="openMobileSidebar()" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="min-w-0">
+            <div id="breadcrumb" class="text-xs font-medium text-slate-400 truncate">Workspace</div>
+            <h2 id="view-title" class="text-lg sm:text-xl font-bold text-slate-900 truncate">Pages & Projects</h2>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div class="relative hidden sm:block">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="global-search" type="text" oninput="handleGlobalSearch(this.value)" placeholder="Search tasks, members, subjects..." class="pl-9 pr-3 py-2 text-sm bg-slate-100 border border-transparent focus:bg-white focus:border-brand-500 rounded-xl w-56 md:w-64 transition outline-none" />
+          </div>
+
+          <button onclick="openTaskModal()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-xs flex items-center gap-1.5 transition shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>New Task</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Workspace Container -->
+      <main id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6"></main>
+    </div>
+  </div>
+
+  <!-- Universal Modal Shell -->
+  <div id="modal-overlay" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4 overflow-y-auto">
+    <div id="modal-box" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-auto">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modal-title" class="text-lg font-bold text-slate-900">Modal</h3>
+        <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6 max-h-[75vh] overflow-y-auto space-y-4"></div>
+      <div id="modal-footer" class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE MANAGEMENT & COLOR PALETTE ENGINE
+    // =========================================================================
+    const STORAGE_KEY = 'feed_app_state_v3';
+
+    const DISTINCT_COLORS = [
+      '#4f46e5', '#0d9488', '#e11d48', '#d97706',
+      '#7c3aed', '#059669', '#2563eb', '#db2777',
+      '#ea580c', '#0891b2', '#65a30d', '#9333ea',
+      '#dc2626', '#0284c7', '#ca8a04', '#475569'
+    ];
+
+    function getAutoColor(indexOffset = 0) {
+      const totalItems = (state?.categories?.reduce((acc, c) => acc + c.subjects.length, 0) || 0)
+        + (state?.sheep?.length || 0)
+        + (state?.shepherds?.length || 0)
+        + indexOffset;
+      return DISTINCT_COLORS[totalItems % DISTINCT_COLORS.length];
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}_${Math.random().toString(36).substring(2, 9)}_${Date.now().toString(36)}`;
+    }
+
+    function createInitialState() {
+      const roleGL = { id: 'role_gl', code: 'GL', name: 'Group Leader' };
+      const roleUL = { id: 'role_ul', code: 'UL', name: 'Unit Leader' };
+      const roleTGL = { id: 'role_tgl', code: 'TGL', name: 'Trainee Group Leader' };
+      const roleEvan = { id: 'role_evan', code: 'Evan', name: 'Evangelist' };
+      const roleCW = { id: 'role_cw', code: 'CW', name: 'Co-Worker' };
+      const roleMem = { id: 'role_mem', code: 'Mem', name: 'Member' };
+
+      const today = new Date().toISOString().split('T')[0];
+      const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+      const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+
+      const pages = [
+        {
+          id: 'page_nellore',
+          title: 'Nellore',
+          description: 'Nellore regional pastoral care, members (sheep), shepherds, and discipleship tracking.',
+          projects: [
+            {
+              id: 'proj_nlr_1',
+              title: 'Nellore Foundation Batch',
+              description: 'Core lessons, home visits & Bible study for Nellore members.',
+              fromDate: today,
+              toDate: nextMonth
+            },
+            {
+              id: 'proj_nlr_2',
+              title: 'Weekly Care & Visitation',
+              description: 'Shepherd visitation & follow-up schedule in Nellore.',
+              fromDate: today,
+              toDate: nextWeek
+            }
+          ]
+        },
+        {
+          id: 'page_vijayawada',
+          title: 'Vijayawada',
+          description: 'Vijayawada separate workspace with its own dedicated shepherds and members.',
+          projects: [
+            {
+              id: 'proj_vja_1',
+              title: 'Vijayawada Youth & Outreach',
+              description: 'Campus & family discipleship in Vijayawada.',
+              fromDate: today,
+              toDate: nextMonth
+            }
+          ]
+        }
+      ];
+
+      const sh1 = { id: 'sh_1', pageId: 'page_nellore', name: 'Pastor David Samuel', roleId: 'role_ul', groupId: 'grp_1', unitId: 'unit_1', color: '#4f46e5', notes: 'Oversees Nellore Zion Unit' };
+      const sh2 = { id: 'sh_2', pageId: 'page_nellore', name: 'Sarah Thomas', roleId: 'role_gl', groupId: 'grp_1', unitId: 'unit_1', color: '#0d9488', notes: 'Leads Nellore Alpha Care Group' };
+      const sh3 = { id: 'sh_3', pageId: 'page_vijayawada', name: 'Daniel Joseph', roleId: 'role_evan', groupId: 'grp_2', unitId: 'unit_2', color: '#e11d48', notes: 'Leads Vijayawada Grace Group' };
+
+      const units = [
+        { id: 'unit_1', pageId: 'page_nellore', name: 'Nellore Zion Unit', inchargeShepherdId: 'sh_1', description: 'Primary Nellore care unit' },
+        { id: 'unit_2', pageId: 'page_vijayawada', name: 'Vijayawada Bethel Unit', inchargeShepherdId: 'sh_3', description: 'Vijayawada outreach unit' }
+      ];
+
+      const groups = [
+        { id: 'grp_1', pageId: 'page_nellore', name: 'Alpha Care Group', unitId: 'unit_1', inchargeShepherdId: 'sh_2', description: 'Nellore weekly fellowship group' },
+        { id: 'grp_2', pageId: 'page_vijayawada', name: 'Grace Fellowship Group', unitId: 'unit_2', inchargeShepherdId: 'sh_3', description: 'Vijayawada youth group' }
+      ];
+
+      const sheep = [
+        { id: 'sp_1', pageId: 'page_nellore', name: 'John Matthew', shepherdId: 'sh_1', groupId: 'grp_1', unitId: 'unit_1', color: '#2563eb', phone: '+91 98401 11223', notes: 'Nellore member — Preparing for Baptism' },
+        { id: 'sp_2', pageId: 'page_nellore', name: 'Grace Hannah', shepherdId: 'sh_1', groupId: 'grp_1', unitId: 'unit_1', color: '#7c3aed', phone: '+91 98401 22334', notes: 'Nellore member — Attending morning devotionals' },
+        { id: 'sp_3', pageId: 'page_nellore', name: 'Caleb Joshua', shepherdId: 'sh_2', groupId: 'grp_1', unitId: 'unit_1', color: '#059669', phone: '+91 98401 33445', notes: 'Nellore member — Joined Alpha group' },
+        { id: 'sp_4', pageId: 'page_nellore', name: 'Esther Miriam', shepherdId: 'sh_2', groupId: 'grp_1', unitId: 'unit_1', color: '#d97706', phone: '+91 98401 44556', notes: 'Nellore member — Active in prayer' },
+        { id: 'sp_5', pageId: 'page_vijayawada', name: 'Peter Simon', shepherdId: 'sh_3', groupId: 'grp_2', unitId: 'unit_2', color: '#db2777', phone: '+91 98401 55667', notes: 'Vijayawada member — Needs weekly visit' }
+      ];
+
+      const categories = [
+        {
+          id: 'cat_1',
+          name: 'Foundation Series',
+          subjects: [
+            { id: 'sub_1', name: 'Salvation & New Birth', color: '#4f46e5' },
+            { id: 'sub_2', name: 'Water Baptism', color: '#0284c7' },
+            { id: 'sub_3', name: 'Daily Prayer & Word', color: '#059669' }
+          ]
+        },
+        {
+          id: 'cat_2',
+          name: 'Spiritual Growth',
+          subjects: [
+            { id: 'sub_4', name: 'Holy Spirit & Gifts', color: '#7c3aed' },
+            { id: 'sub_5', name: 'Faith & Stewardship', color: '#d97706' }
+          ]
+        },
+        {
+          id: 'cat_3',
+          name: 'Care & Visitation Topics',
+          subjects: [
+            { id: 'sub_6', name: 'Family Prayer Visit', color: '#e11d48' },
+            { id: 'sub_7', name: 'Personal Counseling', color: '#0d9488' }
+          ]
+        }
+      ];
+
+      const taskTypes = ['Subject', 'Study', 'Visit', 'Task', 'Others'];
+
+      const tasks = [
+        {
+          id: 'task_1',
+          pageId: 'page_nellore',
+          projectId: 'proj_nlr_1',
+          taskType: 'Subject',
+          title: 'Salvation & New Birth',
+          notes: 'Review memory verses and pray individually with each member.',
+          scope: 'group',
+          categoryId: 'cat_1',
+          subjectId: 'sub_1',
+          shepherdId: 'sh_1',
+          assignedShepherdIds: ['sh_1', 'sh_2'],
+          groupId: 'grp_1',
+          unitId: 'unit_1',
+          fromDate: today,
+          toDate: nextWeek,
+          reminder: {
+            enabled: true,
+            date: today,
+            time: '18:30',
+            repeat: 'weekly',
+            interval: 1,
+            daysOfWeek: ['Wed', 'Sat']
+          },
+          assigneeSubtasks: [
+            { id: 'as_1', personType: 'sheep', personId: 'sp_1', completed: true },
+            { id: 'as_2', personType: 'sheep', personId: 'sp_2', completed: true },
+            { id: 'as_3', personType: 'sheep', personId: 'sp_3', completed: false }
+          ],
+          customSubtasks: [
+            { id: 'cs_1', title: 'Distribute printed study booklet', completed: true }
+          ]
+        },
+        {
+          id: 'task_2',
+          pageId: 'page_nellore',
+          projectId: 'proj_nlr_2',
+          taskType: 'Visit',
+          title: 'Evening Family Home Visit',
+          notes: 'Home visit & family blessing prayer.',
+          scope: 'personal',
+          categoryId: 'cat_3',
+          subjectId: 'sub_6',
+          shepherdId: 'sh_2',
+          assignedShepherdIds: ['sh_2'],
+          groupId: 'grp_1',
+          unitId: 'unit_1',
+          fromDate: today,
+          toDate: nextWeek,
+          reminder: {
+            enabled: true,
+            date: today,
+            time: '17:00',
+            repeat: 'daily',
+            interval: 1,
+            daysOfWeek: []
+          },
+          assigneeSubtasks: [
+            { id: 'as_4', personType: 'sheep', personId: 'sp_3', completed: true },
+            { id: 'as_5', personType: 'sheep', personId: 'sp_4', completed: false }
+          ],
+          customSubtasks: []
+        },
+        {
+          id: 'task_3',
+          pageId: 'page_vijayawada',
+          projectId: 'proj_vja_1',
+          taskType: 'Study',
+          title: 'Daily Prayer & Word — 1-on-1 Study',
+          notes: 'Weekly devotional coaching.',
+          scope: 'personal',
+          categoryId: 'cat_1',
+          subjectId: 'sub_3',
+          shepherdId: 'sh_3',
+          assignedShepherdIds: ['sh_3'],
+          groupId: 'grp_2',
+          unitId: 'unit_2',
+          fromDate: today,
+          toDate: nextWeek,
+          reminder: {
+            enabled: true,
+            date: today,
+            time: '08:00',
+            repeat: 'custom',
+            interval: 3,
+            daysOfWeek: []
+          },
+          assigneeSubtasks: [
+            { id: 'as_6', personType: 'sheep', personId: 'sp_5', completed: false }
+          ],
+          customSubtasks: []
+        }
+      ];
+
+      return {
+        mode: 'admin',
+        activeView: 'pages',
+        activePageId: 'page_nellore',
+        activeProjectId: 'all',
+        activePageTab: 'overview',
+        activeMemberId: 'sp_1',
+        activeShepherdRoomId: 'sh_1',
+        taskDisplayMode: 'grid',
+        crossFilterMemberId: '',
+        crossFilterTaskId: '',
+        scopeFilter: 'all',
+        searchQuery: '',
+        roles: [roleGL, roleUL, roleTGL, roleEvan, roleCW, roleMem],
+        taskTypes,
+        units,
+        groups,
+        shepherds: [sh1, sh2, sh3],
+        sheep,
+        categories,
+        pages,
+        tasks
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.pages) && Array.isArray(parsed.tasks)) {
+            parsed.taskTypes = parsed.taskTypes || ['Subject', 'Study', 'Visit', 'Task', 'Others'];
+            parsed.taskDisplayMode = parsed.taskDisplayMode || 'grid';
+            parsed.activePageTab = parsed.activePageTab || 'overview';
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.error('Failed to load state:', e);
+      }
+      return createInitialState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Failed to save state:', e);
+      }
+      updateSidebarCounters();
+    }
+
+    // =========================================================================
+    // 2. LOOKUP, PAGE-SCOPING & PROGRESS ENGINE
+    // =========================================================================
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getActivePage() {
+      let page = state.pages.find(p => p.id === state.activePageId) || state.pages[0] || null;
+      if (page) state.activePageId = page.id;
+      return page;
+    }
+
+    function getPageSheep(pageId) {
+      return state.sheep.filter(sp => sp.pageId === pageId);
+    }
+
+    function getPageShepherds(pageId) {
+      return state.shepherds.filter(sh => sh.pageId === pageId);
+    }
+
+    function getPageUnits(pageId) {
+      return state.units.filter(u => u.pageId === pageId);
+    }
+
+    function getPageGroups(pageId) {
+      return state.groups.filter(g => g.pageId === pageId);
+    }
+
+    function getTaskAssignedShepherdIds(task) {
+      const ids = new Set(task.assignedShepherdIds || []);
+      if (task.shepherdId) ids.add(task.shepherdId);
+      (task.assigneeSubtasks || []).forEach(a => {
+        if (a.personType === 'shepherd') ids.add(a.personId);
+      });
+      return Array.from(ids);
+    }
+
+    function findShepherd(id) { return state.shepherds.find(s => s.id === id) || null; }
+    function findSheep(id) { return state.sheep.find(s => s.id === id) || null; }
+    function findGroup(id) { return state.groups.find(g => g.id === id) || null; }
+    function findUnit(id) { return state.units.find(u => u.id === id) || null; }
+    function findRole(id) { return state.roles.find(r => r.id === id) || null; }
+
+    function findSubject(subjectId) {
+      for (const cat of state.categories) {
+        const sub = cat.subjects.find(s => s.id === subjectId);
+        if (sub) return { ...sub, categoryName: cat.name, categoryId: cat.id };
+      }
+      return null;
+    }
+
+    function getTaskProgress(task) {
+      const assignees = task.assigneeSubtasks || [];
+      const customs = task.customSubtasks || [];
+      const total = assignees.length + customs.length;
+
+      if (total === 0) {
+        const done = !!task.completed;
+        return {
+          completed: done ? 1 : 0,
+          total: 1,
+          percent: done ? 100 : 0,
+          status: done ? 'Completed' : 'Not Started'
+        };
+      }
+
+      const completed = assignees.filter(a => a.completed).length + customs.filter(c => c.completed).length;
+      const percent = Math.round((completed / total) * 100);
+      let status = 'Not Started';
+      if (completed === total && total > 0) status = 'Completed';
+      else if (completed > 0) status = 'In Progress';
+
+      return { completed, total, percent, status };
+    }
+
+    function getSheepProgress(sheepId) {
+      let total = 0;
+      let completed = 0;
+
+      state.tasks.forEach(task => {
+        (task.assigneeSubtasks || []).forEach(as => {
+          if (as.personType === 'sheep' && as.personId === sheepId) {
+            total += 1;
+            if (as.completed) completed += 1;
+          }
+        });
+      });
+
+      const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+      let status = 'No Tasks';
+      if (total > 0) {
+        if (completed === total) status = 'Completed';
+        else if (completed > 0) status = 'In Progress';
+        else status = 'Not Started';
+      }
+
+      return { completed, total, percent, status };
+    }
+
+    function getStatusBadgeHTML(status) {
+      const map = {
+        'Completed': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'In Progress': 'bg-amber-50 text-amber-700 border-amber-200',
+        'Not Started': 'bg-slate-100 text-slate-600 border-slate-200',
+        'No Tasks': 'bg-slate-50 text-slate-400 border-slate-200'
+      };
+      const cls = map[status] || map['Not Started'];
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cls}">${escapeHTML(status)}</span>`;
+    }
+
+    function getProgressBarColor(percent) {
+      if (percent >= 100) return 'bg-emerald-500';
+      if (percent >= 50) return 'bg-brand-600';
+      if (percent > 0) return 'bg-amber-500';
+      return 'bg-slate-300';
+    }
+
+    function formatReminderSummary(rem) {
+      if (!rem || !rem.enabled) return null;
+      const datePart = rem.date ? rem.date : 'No date';
+      const timePart = rem.time ? rem.time : '';
+      let repeatText = '';
+      if (rem.repeat === 'daily') repeatText = 'Repeats Daily';
+      else if (rem.repeat === 'weekly') {
+        const days = (rem.daysOfWeek && rem.daysOfWeek.length) ? rem.daysOfWeek.join(', ') : 'Weekly';
+        repeatText = `Weekly (${days})`;
+      } else if (rem.repeat === 'monthly') repeatText = 'Repeats Monthly';
+      else if (rem.repeat === 'yearly') repeatText = 'Repeats Yearly';
+      else if (rem.repeat === 'custom') repeatText = `Every ${rem.interval || 1} day(s)`;
+      else repeatText = 'One-time';
+
+      return `${datePart} ${timePart} • ${repeatText}`.trim();
+    }
+
+    // =========================================================================
+    // 3. NAVIGATION, MODE & SEARCH HANDLERS
+    // =========================================================================
+    function setMode(mode) {
+      state.mode = mode;
+      saveState();
+      applyModeUI();
+      renderCurrentView();
+      showToast(`Switched to ${mode === 'admin' ? 'Admin' : 'Editor'} mode`);
+    }
+
+    function applyModeUI() {
+      const isAdmin = state.mode === 'admin';
+      document.body.classList.toggle('editor-mode', !isAdmin);
+      const btnAdmin = document.getElementById('btn-mode-admin');
+      const btnEditor = document.getElementById('btn-mode-editor');
+      if (btnAdmin && btnEditor) {
+        if (isAdmin) {
+          btnAdmin.className = 'py-2 px-3 rounded-lg bg-white text-brand-700 shadow-2xs transition flex items-center justify-center gap-1.5';
+          btnEditor.className = 'py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5';
+        } else {
+          btnEditor.className = 'py-2 px-3 rounded-lg bg-white text-brand-700 shadow-2xs transition flex items-center justify-center gap-1.5';
+          btnAdmin.className = 'py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5';
+        }
+      }
+    }
+
+    function navigate(view, extraId = null) {
+      state.activeView = view;
+      if (view === 'pages' && extraId) {
+        state.activePageId = extraId;
+        state.activeProjectId = 'all';
+      }
+      if (view === 'shepherd-rooms' && extraId) {
+        state.activeShepherdRoomId = extraId;
+      }
+      if (view === 'member-detail' && extraId) {
+        state.activeMemberId = extraId;
+      }
+      closeMobileSidebar();
+      saveState();
+      renderCurrentView();
+    }
+
+    function handleGlobalSearch(q) {
+      state.searchQuery = q.trim().toLowerCase();
+      renderCurrentView();
+    }
+
+    function openMobileSidebar() {
+      document.getElementById('sidebar').classList.remove('-translate-x-full');
+      document.getElementById('mobile-backdrop').classList.remove('hidden');
+    }
+
+    function closeMobileSidebar() {
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('mobile-backdrop').classList.add('hidden');
+    }
+
+    function updateSidebarCounters() {
+      const activePage = getActivePage();
+      const pageId = activePage?.id;
+      const shEl = document.getElementById('nav-shepherd-count');
+      const spEl = document.getElementById('nav-sheep-count');
+      const remEl = document.getElementById('nav-reminder-count');
+      if (shEl) shEl.textContent = pageId ? getPageShepherds(pageId).length : state.shepherds.length;
+      if (spEl) spEl.textContent = pageId ? getPageSheep(pageId).length : state.sheep.length;
+      if (remEl) remEl.textContent = state.tasks.filter(t => (!pageId || t.pageId === pageId) && t.reminder && t.reminder.enabled).length;
+    }
+
+    function updateNavHighlight() {
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const isMatch = btn.dataset.nav === state.activeView;
+        btn.className = isMatch
+          ? 'nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-brand-50 text-brand-700 transition'
+          : 'nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition';
+      });
+    }
+
+    function renderSidebarPages() {
+      const list = document.getElementById('sidebar-pages-list');
+      if (!list) return;
+      if (state.pages.length === 0) {
+        list.innerHTML = `<p class="px-3 text-xs text-slate-400 italic">No pages created yet</p>`;
+        return;
+      }
+      list.innerHTML = state.pages.map(page => {
+        const isSelected = state.activePageId === page.id;
+        const memberCount = getPageSheep(page.id).length;
+        return `
+          <button onclick="selectActivePage('${page.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-sm transition ${isSelected ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600 hover:bg-slate-100'}">
+            <i data-lucide="map-pin" class="w-4 h-4 shrink-0 ${isSelected ? 'text-brand-300' : 'text-slate-400'}"></i>
+            <span class="truncate flex-1">${escapeHTML(page.title)}</span>
+            <span class="text-[11px] px-1.5 py-0.5 rounded-md ${isSelected ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'}" title="Members in ${escapeHTML(page.title)}">${memberCount}</span>
+          </button>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function selectActivePage(pageId) {
+      state.activePageId = pageId;
+      state.activeProjectId = 'all';
+      state.crossFilterMemberId = '';
+      state.crossFilterTaskId = '';
+      const pageShepherds = getPageShepherds(pageId);
+      if (pageShepherds.length > 0 && !pageShepherds.some(s => s.id === state.activeShepherdRoomId)) {
+        state.activeShepherdRoomId = pageShepherds[0].id;
+      }
+      const pageSheep = getPageSheep(pageId);
+      if (pageSheep.length > 0 && !pageSheep.some(s => s.id === state.activeMemberId)) {
+        state.activeMemberId = pageSheep[0].id;
+      }
+      if (state.activeView === 'member-detail') {
+        state.activeView = 'pages';
+        state.activePageTab = 'members';
+      }
+      closeMobileSidebar();
+      saveState();
+      renderCurrentView();
+    }
+
+    // =========================================================================
+    // 4. VIEW RENDERERS
+    // =========================================================================
+    function renderCurrentView() {
+      applyModeUI();
+      updateNavHighlight();
+      updateSidebarCounters();
+      renderSidebarPages();
+
+      const view = state.activeView;
+      if (view === 'pages') renderPagesView();
+      else if (view === 'member-detail') renderMemberDetailView();
+      else if (view === 'tasks-scope') renderScopeTasksView();
+      else if (view === 'shepherd-rooms') renderShepherdRoomsView();
+      else if (view === 'sheep-progress') renderSheepProgressView();
+      else if (view === 'reminders') renderRemindersView();
+      else if (view === 'directory') renderDirectoryView();
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openMemberProfile(memberId) {
+      const sp = findSheep(memberId);
+      if (!sp) return;
+      state.activePageId = sp.pageId;
+      state.activeMemberId = memberId;
+      state.activeView = 'member-detail';
+      saveState();
+      renderCurrentView();
+    }
+
+    function setPageTab(tab) {
+      state.activePageTab = tab;
+      saveState();
+      renderPagesView();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function setTaskDisplayMode(mode) {
+      state.taskDisplayMode = mode;
+      saveState();
+      renderCurrentView();
+    }
+
+    function setCrossFilterMember(memberId) {
+      state.crossFilterMemberId = memberId;
+      state.crossFilterTaskId = '';
+      renderCurrentView();
+    }
+
+    function setCrossFilterTask(taskId) {
+      state.crossFilterTaskId = taskId;
+      state.crossFilterMemberId = '';
+      renderCurrentView();
+    }
+
+    function clearCrossFilters() {
+      state.crossFilterMemberId = '';
+      state.crossFilterTaskId = '';
+      renderCurrentView();
+    }
+
+    function filterTasksBySearch(tasks) {
+      let result = tasks;
+      if (state.crossFilterMemberId) {
+        result = result.filter(t =>
+          (t.assigneeSubtasks || []).some(a => a.personType === 'sheep' && a.personId === state.crossFilterMemberId)
+        );
+      }
+      if (state.crossFilterTaskId) {
+        result = result.filter(t => t.id === state.crossFilterTaskId);
+      }
+      const q = state.searchQuery;
+      if (!q) return result;
+      return result.filter(t => {
+        const sub = findSubject(t.subjectId);
+        const shNames = getTaskAssignedShepherdIds(t).map(id => findShepherd(id)?.name).filter(Boolean).join(' ');
+        const grp = findGroup(t.groupId);
+        const unit = findUnit(t.unitId);
+        const sheepNames = (t.assigneeSubtasks || [])
+          .map(a => a.personType === 'sheep' ? findSheep(a.personId)?.name : findShepherd(a.personId)?.name)
+          .filter(Boolean)
+          .join(' ');
+        const blob = `${t.title} ${t.taskType || ''} ${t.notes || ''} ${sub?.name || ''} ${sub?.categoryName || ''} ${shNames} ${grp?.name || ''} ${unit?.name || ''} ${sheepNames}`.toLowerCase();
+        return blob.includes(q);
+      });
+    }
+
+    function renderTaskViewToolbar(allAvailableTasks, pageMembers) {
+      const modes = [
+        { id: 'grid', label: 'Grid View', icon: 'layout-grid' },
+        { id: 'table', label: 'Table View', icon: 'table' },
+        { id: 'list', label: 'List View', icon: 'list' }
+      ];
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
+            ${modes.map(m => `
+              <button onclick="setTaskDisplayMode('${m.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${state.taskDisplayMode === m.id ? 'bg-white text-brand-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+                <i data-lucide="${m.icon}" class="w-3.5 h-3.5"></i>
+                <span>${m.label}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select onchange="setCrossFilterMember(this.value)" class="text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700">
+              <option value="">Filter by Member (All Members)</option>
+              ${pageMembers.map(m => `<option value="${m.id}" ${state.crossFilterMemberId === m.id ? 'selected' : ''}>Member: ${escapeHTML(m.name)}</option>`).join('')}
+            </select>
+
+            <select onchange="setCrossFilterTask(this.value)" class="text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 max-w-xs">
+              <option value="">Inspect Specific Task (All Tasks)</option>
+              ${allAvailableTasks.map(t => `<option value="${t.id}" ${state.crossFilterTaskId === t.id ? 'selected' : ''}>[${escapeHTML(t.taskType || 'Task')}] ${escapeHTML(t.title)}</option>`).join('')}
+            </select>
+
+            ${(state.crossFilterMemberId || state.crossFilterTaskId) ? `
+              <button onclick="clearCrossFilters()" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100">Reset Filter</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 1: PAGE WORKSPACE (ISOLATED MEMBERS, SHEPHERDS, PROJECTS & TASKS)
+    // -------------------------------------------------------------------------
+    function renderPagesView() {
+      const isAdmin = state.mode === 'admin';
+      const container = document.getElementById('main-content');
+
+      if (state.pages.length === 0) {
+        document.getElementById('breadcrumb').textContent = 'Workspace / Pages';
+        document.getElementById('view-title').textContent = 'Pages & Projects';
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto mt-8">
+            <div class="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-4">
+              <i data-lucide="folder-plus" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900">No Pages Yet</h3>
+            <p class="text-sm text-slate-500 mt-1 mb-6">Admin can create a Page (e.g., Nellore) with its own dedicated Members (Sheep), Shepherds, Projects, and Tasks.</p>
+            ${isAdmin ? `<button onclick="openPageModal()" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm">+ Create First Page</button>` : ''}
+          </div>
+        `;
+        return;
+      }
+
+      const activePage = getActivePage();
+      const pageMembers = getPageSheep(activePage.id);
+      const pageShepherds = getPageShepherds(activePage.id);
+
+      document.getElementById('breadcrumb').textContent = `Page Workspace / Isolated Directory`;
+      document.getElementById('view-title').textContent = `${activePage.title} — Page`;
+
+      const rawPageTasks = state.tasks.filter(t => t.pageId === activePage.id);
+      const pageTasks = filterTasksBySearch(rawPageTasks);
+      const filteredTasks = state.activeProjectId === 'all'
+        ? pageTasks
+        : pageTasks.filter(t => t.projectId === state.activeProjectId);
+
+      let pagePct = 0;
+      if (rawPageTasks.length > 0) {
+        const sum = rawPageTasks.reduce((acc, t) => acc + getTaskProgress(t).percent, 0);
+        pagePct = Math.round(sum / rawPageTasks.length);
+      }
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <select onchange="selectActivePage(this.value)" class="text-sm font-bold bg-slate-900 text-white px-3.5 py-2 rounded-xl focus:outline-none">
+                  ${state.pages.map(p => `<option value="${p.id}" ${p.id === activePage.id ? 'selected' : ''}>Page: ${escapeHTML(p.title)}</option>`).join('')}
+                </select>
+                <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <i data-lucide="lock" class="w-3 h-3"></i> Isolated to ${escapeHTML(activePage.title)}
+                </span>
+                ${isAdmin ? `
+                  <button onclick="openPageModal()" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-brand-50 text-brand-700 hover:bg-brand-100 transition">+ New Page</button>
+                  <button onclick="openPageModal('${activePage.id}')" class="text-xs font-medium px-2.5 py-1.5 rounded-xl text-slate-600 hover:bg-slate-100 transition">Edit Page</button>
+                  <button onclick="deletePage('${activePage.id}')" class="text-xs font-medium px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 transition">Delete</button>
+                ` : ''}
+              </div>
+              <p class="text-sm text-slate-500">${escapeHTML(activePage.description || `Members and Shepherds added inside ${activePage.title} stay exclusively inside this page.`)}</p>
+            </div>
+
+            <div class="flex items-center gap-4 bg-slate-50 px-4 py-3 rounded-xl border border-slate-100 shrink-0">
+              <div>
+                <div class="text-xs font-medium text-slate-500">${escapeHTML(activePage.title)} Progress</div>
+                <div class="text-lg font-extrabold text-slate-900">${pagePct}% <span class="text-xs font-normal text-slate-400">(${rawPageTasks.length} tasks)</span></div>
+              </div>
+              <div class="w-24 bg-slate-200 h-2.5 rounded-full overflow-hidden">
+                <div class="h-full ${getProgressBarColor(pagePct)} progress-fill" style="width: ${pagePct}%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="setPageTab('overview')" class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${state.activePageTab === 'overview' ? 'bg-brand-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                <i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i> Projects & Tasks (${rawPageTasks.length})
+              </button>
+              <button onclick="setPageTab('members')" class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${state.activePageTab === 'members' ? 'bg-brand-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                <i data-lucide="users" class="w-3.5 h-3.5"></i> Members List (${pageMembers.length})
+              </button>
+              <button onclick="setPageTab('shepherds')" class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${state.activePageTab === 'shepherds' ? 'bg-brand-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                <i data-lucide="shield" class="w-3.5 h-3.5"></i> Page Shepherds (${pageShepherds.length})
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openSheepModal(null, null, '${activePage.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Add Member to ${escapeHTML(activePage.title)}
+              </button>
+              <button onclick="openShepherdModal(null, '${activePage.id}')" class="admin-only px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="user-check" class="w-3.5 h-3.5"></i> + Add Shepherd
+              </button>
+            </div>
+          </div>
+        </div>
+
+        ${state.activePageTab === 'members' ? renderPageMembersDirectoryTab(activePage, pageMembers) : ''}
+        ${state.activePageTab === 'shepherds' ? renderPageShepherdsTab(activePage, pageShepherds) : ''}
+        ${state.activePageTab === 'overview' ? `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Projects in ${escapeHTML(activePage.title)} (${activePage.projects.length})</h3>
+              ${isAdmin ? `
+                <button onclick="openProjectModal('${activePage.id}')" class="text-xs font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1">
+                  <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> + Add Project
+                </button>
+              ` : ''}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div onclick="selectProjectFilter('all')" class="cursor-pointer rounded-xl p-4 border transition ${state.activeProjectId === 'all' ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm text-slate-900">All Projects</span>
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${rawPageTasks.length} tasks</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">View every task across all projects in ${escapeHTML(activePage.title)}.</p>
+              </div>
+
+              ${activePage.projects.map(proj => {
+                const pTasks = rawPageTasks.filter(t => t.projectId === proj.id);
+                const pAvg = pTasks.length ? Math.round(pTasks.reduce((a, t) => a + getTaskProgress(t).percent, 0) / pTasks.length) : 0;
+                const isSelected = state.activeProjectId === proj.id;
+                return `
+                  <div onclick="selectProjectFilter('${proj.id}')" class="cursor-pointer rounded-xl p-4 border transition flex flex-col justify-between ${isSelected ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <h4 class="font-bold text-sm text-slate-900 leading-snug">${escapeHTML(proj.title)}</h4>
+                        ${isAdmin ? `
+                          <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                            <button onclick="openProjectModal('${activePage.id}', '${proj.id}')" class="p-1 text-slate-400 hover:text-slate-700 rounded-md" title="Edit Project">
+                              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="deleteProject('${activePage.id}', '${proj.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-md" title="Delete Project">
+                              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                          </div>
+                        ` : ''}
+                      </div>
+                      ${proj.description ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${escapeHTML(proj.description)}</p>` : ''}
+                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-slate-100">
+                      <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="text-slate-500">${pTasks.length} tasks</span>
+                        <span class="font-bold text-slate-800">${pAvg}%</span>
+                      </div>
+                      <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full ${getProgressBarColor(pAvg)} progress-fill" style="width: ${pAvg}%"></div>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          ${renderTaskViewToolbar(rawPageTasks, pageMembers)}
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">
+                ${escapeHTML(activePage.title)} Tasks
+                <span class="ml-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-700">${filteredTasks.length}</span>
+              </h3>
+              <p class="text-xs text-slate-500">Click any Member's name to open their dedicated Member Page with + Subject, + Study, + Visit, + Task & + Others.</p>
+            </div>
+            <button onclick="openTaskModal(null, '${activePage.id}', '${state.activeProjectId === 'all' ? (activePage.projects[0]?.id || '') : state.activeProjectId}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-xs flex items-center gap-1.5 self-start sm:self-auto">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Task
+            </button>
+          </div>
+
+          ${renderTasksByDisplayMode(filteredTasks)}
+        ` : ''}
+      `;
+    }
+
+    function selectProjectFilter(projectId) {
+      state.activeProjectId = projectId;
+      renderPagesView();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderPageMembersDirectoryTab(activePage, pageMembers) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage.title)} — Members (Sheep) List (${pageMembers.length})</h3>
+            <p class="text-xs text-slate-500">These members belong exclusively to <strong>${escapeHTML(activePage.title)}</strong>. Click any member name to open their personal Member Page.</p>
+          </div>
+          <button onclick="openSheepModal(null, null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> + Add Member
+          </button>
+        </div>
+
+        ${pageMembers.length === 0 ? `
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+            <p class="text-sm text-slate-500 mb-3">No members added in ${escapeHTML(activePage.title)} yet.</p>
+            <button onclick="openSheepModal(null, null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Add First Member</button>
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${pageMembers.map(sp => renderSheepCard(sp)).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function renderPageShepherdsTab(activePage, pageShepherds) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage.title)} — Shepherds (${pageShepherds.length})</h3>
+            <p class="text-xs text-slate-500">Shepherds taking care of members in <strong>${escapeHTML(activePage.title)}</strong>. Open a Shepherd Room to view their assigned members & tasks.</p>
+          </div>
+          <button onclick="openShepherdModal(null, '${activePage.id}')" class="admin-only px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">+ Add Shepherd</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${pageShepherds.map(sh => {
+            const role = findRole(sh.roleId);
+            const grp = findGroup(sh.groupId);
+            const assignedCount = state.sheep.filter(s => s.shepherdId === sh.id).length;
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3">
+                      <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold" style="background-color: ${sh.color}">${escapeHTML(sh.name.charAt(0))}</div>
+                      <div>
+                        <h4 class="font-bold text-slate-900">${escapeHTML(sh.name)}</h4>
+                        <span class="text-xs text-slate-500">${role ? escapeHTML(role.name) : 'Shepherd'} ${grp ? `• ${escapeHTML(grp.name)}` : ''}</span>
+                      </div>
+                    </div>
+                    <button onclick="openShepherdModal('${sh.id}')" class="admin-only p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-3">${escapeHTML(sh.notes || '')}</p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <span class="text-xs font-semibold text-slate-600">${assignedCount} Assigned Members</span>
+                  <button onclick="navigate('shepherd-rooms', '${sh.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Open Room →</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // DEDICATED MEMBER PAGE (OPENED WHEN CLICKING ANY MEMBER NAME)
+    // -------------------------------------------------------------------------
+    function renderMemberDetailView() {
+      const sp = findSheep(state.activeMemberId);
+      if (!sp) {
+        state.activeView = 'pages';
+        return renderPagesView();
+      }
+      const page = state.pages.find(p => p.id === sp.pageId) || getActivePage();
+      const sh = findShepherd(sp.shepherdId);
+      const grp = findGroup(sp.groupId);
+      const unit = findUnit(sp.unitId);
+      const prog = getSheepProgress(sp.id);
+
+      document.getElementById('breadcrumb').textContent = `${page?.title || 'Page'} / Members List / Member Profile`;
+      document.getElementById('view-title').textContent = sp.name;
+
+      const memberTasks = filterTasksBySearch(
+        state.tasks.filter(t => (t.assigneeSubtasks || []).some(a => a.personType === 'sheep' && a.personId === sp.id))
+      );
+
+      const container = document.getElementById('main-content');
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+          <div class="h-2.5 w-full" style="background-color: ${sp.color}"></div>
+          <div class="p-5 sm:p-6 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div class="flex items-start gap-4">
+                <button onclick="navigate('pages', '${sp.pageId}'); setPageTab('members');" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 shrink-0" title="Back to Members List">
+                  <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                </button>
+                <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-extrabold text-xl shrink-0" style="background-color: ${sp.color}">
+                  ${escapeHTML(sp.name.charAt(0).toUpperCase())}
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-xl font-extrabold text-slate-900">${escapeHTML(sp.name)}</h3>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">${escapeHTML(page?.title || '')}</span>
+                    ${getStatusBadgeHTML(prog.status)}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1.5">
+                    ${sh ? `<span>Primary Shepherd: <strong class="text-slate-800">${escapeHTML(sh.name)}</strong></span>` : ''}
+                    ${unit ? `<span>• Unit: <strong>${escapeHTML(unit.name)}</strong></span>` : ''}
+                    ${grp ? `<span>• Group: <strong>${escapeHTML(grp.name)}</strong></span>` : ''}
+                    ${sp.phone ? `<span>• ${escapeHTML(sp.phone)}</span>` : ''}
+                  </div>
+                  ${sp.notes ? `<p class="text-xs text-slate-500 mt-1">${escapeHTML(sp.notes)}</p>` : ''}
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3 bg-slate-50 px-4 py-3 rounded-xl border border-slate-100 shrink-0">
+                <div>
+                  <div class="text-xs text-slate-500">Individual Progress</div>
+                  <div class="text-lg font-extrabold text-slate-900">${prog.percent}% <span class="text-xs font-normal text-slate-400">(${prog.completed}/${prog.total})</span></div>
+                </div>
+                <div class="w-24 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div class="h-full ${getProgressBarColor(prog.percent)} progress-fill" style="width: ${prog.percent}%"></div>
+                </div>
+                <button onclick="openSheepModal('${sp.id}')" class="p-2 rounded-lg text-slate-500 hover:bg-slate-200/70" title="Edit Member">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-slate-100">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Add Activity / Task for ${escapeHTML(sp.name)}</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openMemberQuickSubjectPicker('${sp.id}')" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-2xs flex items-center gap-1.5">
+                  <i data-lucide="book-open" class="w-3.5 h-3.5"></i> + Subject (Admin List)
+                </button>
+                ${state.taskTypes.filter(t => t !== 'Subject').map(tType => `
+                  <button onclick="openTaskModal(null, '${sp.pageId}', null, '${sp.shepherdId || ''}', '${sp.id}', '${escapeHTML(tType)}')" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 text-brand-600"></i> ${escapeHTML(tType)}
+                  </button>
+                `).join('')}
+                <button onclick="promptAddCustomTaskType('${sp.id}')" class="px-3 py-2 rounded-xl border border-dashed border-slate-300 hover:border-brand-500 text-slate-600 hover:text-brand-600 text-xs font-bold flex items-center gap-1">
+                  <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> + More Type
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${renderTaskViewToolbar(memberTasks, getPageSheep(sp.pageId))}
+
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h4 class="text-base font-bold text-slate-900">${escapeHTML(sp.name)}'s Subjects, Studies, Visits & Tasks (${memberTasks.length})</h4>
+          </div>
+          ${renderTasksByDisplayMode(memberTasks)}
+        </div>
+      `;
+    }
+
+    function renderTaskCardsList(tasks) {
+      return renderTasksByDisplayMode(tasks);
+    }
+
+    function renderTasksByDisplayMode(tasks) {
+      if (!tasks || tasks.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+            <p class="text-sm text-slate-500">No tasks match the current filter.</p>
+          </div>
+        `;
+      }
+      if (state.taskDisplayMode === 'table') return renderTasksTableView(tasks);
+      if (state.taskDisplayMode === 'list') return renderTasksCompactListView(tasks);
+      return `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${tasks.map(t => renderSingleTaskCard(t)).join('')}</div>`;
+    }
+
+    function renderSingleTaskCard(task) {
+      const prog = getTaskProgress(task);
+      const sub = findSubject(task.subjectId);
+      const page = state.pages.find(p => p.id === task.pageId);
+      const proj = page?.projects?.find(pr => pr.id === task.projectId);
+      const shIds = getTaskAssignedShepherdIds(task);
+      const remSummary = formatReminderSummary(task.reminder);
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition">
+          <div class="space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-700 border border-brand-100">${escapeHTML(task.taskType || 'Task')}</span>
+                  ${sub ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold text-white" style="background-color:${sub.color}">${escapeHTML(sub.name)}</span>` : ''}
+                  ${getStatusBadgeHTML(prog.status)}
+                </div>
+                <h4 class="font-bold text-base text-slate-900">${escapeHTML(task.title)}</h4>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="openTaskModal('${task.id}')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100" title="Edit Task">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button onclick="deleteTask('${task.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50" title="Delete Task">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            ${task.notes ? `<p class="text-xs text-slate-500">${escapeHTML(task.notes)}</p>` : ''}
+
+            <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              ${proj ? `<span class="bg-slate-100 px-2 py-0.5 rounded-md font-medium">Project: ${escapeHTML(proj.title)}</span>` : ''}
+              ${(task.fromDate || task.toDate) ? `<span class="bg-slate-100 px-2 py-0.5 rounded-md font-medium">${escapeHTML(task.fromDate || '')} → ${escapeHTML(task.toDate || '')}</span>` : ''}
+              ${remSummary ? `<span class="bg-amber-50 text-amber-700 px-2 py-0.5 rounded-md font-medium">🔔 ${escapeHTML(remSummary)}</span>` : ''}
+            </div>
+
+            ${shIds.length > 0 ? `
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                <span class="text-[11px] font-semibold text-slate-400">Shepherds:</span>
+                ${shIds.map(id => {
+                  const sh = findShepherd(id);
+                  if (!sh) return '';
+                  return `<button onclick="navigate('shepherd-rooms', '${sh.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold text-white hover:opacity-90" style="background-color:${sh.color}">${escapeHTML(sh.name)}</button>`;
+                }).join('')}
+              </div>
+            ` : ''}
+
+            <div class="pt-2 border-t border-slate-100 space-y-1.5">
+              <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>Assigned Subtasks (${prog.completed}/${prog.total})</span>
+                <button onclick="promptQuickSubtask('${task.id}')" class="text-brand-600 hover:text-brand-700 text-[11px]">+ Subtask</button>
+              </div>
+
+              ${(task.assigneeSubtasks || []).length === 0 && (task.customSubtasks || []).length === 0 ? `
+                <label class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer text-xs">
+                  <input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleTaskCompleteDirect('${task.id}')" class="rounded text-brand-600 w-4 h-4" />
+                  <span class="${task.completed ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}">Mark Task Completed</span>
+                </label>
+              ` : ''}
+
+              ${(task.assigneeSubtasks || []).map(as => {
+                const person = as.personType === 'sheep' ? findSheep(as.personId) : findShepherd(as.personId);
+                if (!person) return '';
+                return `
+                  <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 hover:bg-slate-100/80">
+                    <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                      <input type="checkbox" ${as.completed ? 'checked' : ''} onchange="toggleAssigneeSubtask('${task.id}', '${as.id}')" class="rounded text-brand-600 w-4 h-4 shrink-0" />
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${person.color}"></span>
+                      <span class="text-xs font-semibold truncate ${as.completed ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHTML(person.name)}</span>
+                    </label>
+                    ${as.personType === 'sheep' ? `<button onclick="openMemberProfile('${person.id}')" class="text-[11px] font-semibold text-brand-600 hover:underline shrink-0">Open →</button>` : ''}
+                  </div>
+                `;
+              }).join('')}
+
+              ${(task.customSubtasks || []).map(cs => `
+                <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50">
+                  <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                    <input type="checkbox" ${cs.completed ? 'checked' : ''} onchange="toggleCustomSubtask('${task.id}', '${cs.id}')" class="rounded text-brand-600 w-4 h-4 shrink-0" />
+                    <span class="text-xs truncate ${cs.completed ? 'line-through text-slate-400' : 'text-slate-700'}">${escapeHTML(cs.title)}</span>
+                  </label>
+                  <button onclick="deleteCustomSubtask('${task.id}', '${cs.id}')" class="text-slate-400 hover:text-rose-600 text-xs px-1">×</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-500 font-medium">Progress</span>
+              <span class="font-bold text-slate-900">${prog.percent}%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${getProgressBarColor(prog.percent)} progress-fill" style="width:${prog.percent}%"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTasksTableView(tasks) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[11px]">
+                <th class="py-3 px-4">Type</th>
+                <th class="py-3 px-4">Title / Subject</th>
+                <th class="py-3 px-4">Assigned Members (Check)</th>
+                <th class="py-3 px-4">Shepherds</th>
+                <th class="py-3 px-4">Progress</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${tasks.map(t => {
+                const prog = getTaskProgress(t);
+                const sub = findSubject(t.subjectId);
+                const shIds = getTaskAssignedShepherdIds(t);
+                return `
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="py-3 px-4 font-bold text-brand-700">${escapeHTML(t.taskType || 'Task')}</td>
+                    <td class="py-3 px-4">
+                      <div class="font-bold text-slate-900">${escapeHTML(t.title)}</div>
+                      ${sub ? `<span class="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] text-white font-semibold" style="background-color:${sub.color}">${escapeHTML(sub.name)}</span>` : ''}
+                    </td>
+                    <td class="py-3 px-4 space-y-1">
+                      ${(t.assigneeSubtasks || []).map(as => {
+                        const p = as.personType === 'sheep' ? findSheep(as.personId) : findShepherd(as.personId);
+                        if (!p) return '';
+                        return `
+                          <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" ${as.completed ? 'checked' : ''} onchange="toggleAssigneeSubtask('${t.id}', '${as.id}')" class="rounded text-brand-600" />
+                            <span class="${as.completed ? 'line-through text-slate-400' : 'font-semibold text-slate-800'}">${escapeHTML(p.name)}</span>
+                          </label>
+                        `;
+                      }).join('') || '<span class="text-slate-400">—</span>'}
+                    </td>
+                    <td class="py-3 px-4">
+                      <div class="flex flex-wrap gap-1">
+                        ${shIds.map(id => {
+                          const sh = findShepherd(id);
+                          return sh ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold text-white" style="background-color:${sh.color}">${escapeHTML(sh.name)}</span>` : '';
+                        }).join('') || '—'}
+                      </div>
+                    </td>
+                    <td class="py-3 px-4 w-40">
+                      <div class="flex items-center justify-between mb-1">
+                        ${getStatusBadgeHTML(prog.status)}
+                        <span class="font-bold">${prog.percent}%</span>
+                      </div>
+                      <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full ${getProgressBarColor(prog.percent)}" style="width:${prog.percent}%"></div>
+                      </div>
+                    </td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                      <button onclick="openTaskModal('${t.id}')" class="p-1.5 text-slate-500 hover:text-slate-800">Edit</button>
+                      <button onclick="deleteTask('${t.id}')" class="p-1.5 text-rose-500 hover:text-rose-700">Delete</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderTasksCompactListView(tasks) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+          ${tasks.map(t => {
+            const prog = getTaskProgress(t);
+            return `
+              <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-brand-50 text-brand-700">${escapeHTML(t.taskType || 'Task')}</span>
+                    <span class="font-bold text-sm text-slate-900">${escapeHTML(t.title)}</span>
+                    ${getStatusBadgeHTML(prog.status)}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                    ${(t.assigneeSubtasks || []).map(as => {
+                      const p = as.personType === 'sheep' ? findSheep(as.personId) : findShepherd(as.personId);
+                      if (!p) return '';
+                      return `
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer bg-slate-100 px-2 py-0.5 rounded-lg">
+                          <input type="checkbox" ${as.completed ? 'checked' : ''} onchange="toggleAssigneeSubtask('${t.id}', '${as.id}')" class="rounded text-brand-600" />
+                          <span class="${as.completed ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHTML(p.name)}</span>
+                        </label>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                  <div class="w-28">
+                    <div class="flex justify-between text-[11px] font-bold mb-0.5"><span>Progress</span><span>${prog.percent}%</span></div>
+                    <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div class="h-full ${getProgressBarColor(prog.percent)}" style="width:${prog.percent}%"></div>
+                    </div>
+                  </div>
+                  <button onclick="openTaskModal('${t.id}')" class="p-1.5 text-slate-400 hover:text-slate-700"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderSheepCard(sp) {
+      const prog = getSheepProgress(sp.id);
+      const sh = findShepherd(sp.shepherdId);
+      const grp = findGroup(sp.groupId);
+      const page = state.pages.find(p => p.id === sp.pageId);
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs hover:border-brand-300 transition flex flex-col justify-between">
+          <div>
+            <div class="h-2 w-full" style="background-color:${sp.color}"></div>
+            <div class="p-5 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-3 cursor-pointer" onclick="openMemberProfile('${sp.id}')">
+                  <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-base shrink-0" style="background-color:${sp.color}">
+                    ${escapeHTML(sp.name.charAt(0).toUpperCase())}
+                  </div>
+                  <div>
+                    <h4 class="font-bold text-slate-900 hover:text-brand-600 transition">${escapeHTML(sp.name)}</h4>
+                    <div class="text-xs text-slate-500">${escapeHTML(page?.title || '')} ${grp ? `• ${escapeHTML(grp.name)}` : ''}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="openSheepModal('${sp.id}')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg" title="Edit Member">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button onclick="deleteSheep('${sp.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg" title="Delete Member">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                ${getStatusBadgeHTML(prog.status)}
+                ${sh ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-white" style="background-color:${sh.color}">Shepherd: ${escapeHTML(sh.name)}</span>` : ''}
+              </div>
+
+              ${sp.notes ? `<p class="text-xs text-slate-500 line-clamp-2">${escapeHTML(sp.notes)}</p>` : ''}
+            </div>
+          </div>
+
+          <div class="px-5 pb-5 pt-3 border-t border-slate-100 space-y-3">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="text-slate-500">Completed Tasks (${prog.completed}/${prog.total})</span>
+                <span class="font-bold text-slate-900">${prog.percent}%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full ${getProgressBarColor(prog.percent)} progress-fill" style="width:${prog.percent}%"></div>
+              </div>
+            </div>
+            <button onclick="openMemberProfile('${sp.id}')" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-brand-600 text-white text-xs font-semibold transition">
+              Open Member Page →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 2: PERSONAL / GROUP / UNIT TASKS
+    // -------------------------------------------------------------------------
+    function renderScopeTasksView() {
+      const activePage = getActivePage();
+      const pageId = activePage?.id;
+      document.getElementById('breadcrumb').textContent = `${activePage?.title || 'Workspace'} / Task Scope`;
+      document.getElementById('view-title').textContent = 'Personal / Group / Unit Tasks';
+
+      let rawTasks = state.tasks.filter(t => !pageId || t.pageId === pageId);
+      if (state.scopeFilter !== 'all') {
+        rawTasks = rawTasks.filter(t => t.scope === state.scopeFilter);
+      }
+      const tasks = filterTasksBySearch(rawTasks);
+      const scopes = [
+        { id: 'all', label: 'All Scopes' },
+        { id: 'personal', label: 'Personal Tasks' },
+        { id: 'group', label: 'Group Tasks' },
+        { id: 'unit', label: 'Unit Tasks' }
+      ];
+
+      document.getElementById('main-content').innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            ${scopes.map(sc => `
+              <button onclick="setScopeFilter('${sc.id}')" class="px-4 py-2 rounded-xl text-xs font-bold transition ${state.scopeFilter === sc.id ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                ${sc.label}
+              </button>
+            `).join('')}
+          </div>
+          <button onclick="openTaskModal(null, '${pageId || ''}')" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ Create Scoped Task</button>
+        </div>
+
+        ${renderTaskViewToolbar(rawTasks, pageId ? getPageSheep(pageId) : state.sheep)}
+        ${renderTasksByDisplayMode(tasks)}
+      `;
+    }
+
+    function setScopeFilter(scope) {
+      state.scopeFilter = scope;
+      renderScopeTasksView();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 3: SHEPHERD ROOMS (ISOLATED PER PAGE & SHEPHERD)
+    // -------------------------------------------------------------------------
+    function renderShepherdRoomsView() {
+      const activePage = getActivePage();
+      const pageShepherds = activePage ? getPageShepherds(activePage.id) : state.shepherds;
+      document.getElementById('breadcrumb').textContent = `${activePage?.title || 'Workspace'} / Shepherd Rooms`;
+      document.getElementById('view-title').textContent = 'Shepherd Rooms';
+
+      const container = document.getElementById('main-content');
+      if (pageShepherds.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+            <h3 class="text-base font-bold text-slate-900">No Shepherds in ${escapeHTML(activePage?.title || 'this Page')}</h3>
+            <p class="text-xs text-slate-500 mt-1 mb-4">Add a Shepherd to create their dedicated Shepherd Room.</p>
+            <button onclick="openShepherdModal(null, '${activePage?.id || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Add Shepherd</button>
+          </div>
+        `;
+        return;
+      }
+
+      let currentSh = pageShepherds.find(s => s.id === state.activeShepherdRoomId) || pageShepherds[0];
+      state.activeShepherdRoomId = currentSh.id;
+
+      const role = findRole(currentSh.roleId);
+      const grp = findGroup(currentSh.groupId);
+      const unit = findUnit(currentSh.unitId);
+
+      const roomTasks = state.tasks.filter(t => t.pageId === currentSh.pageId && getTaskAssignedShepherdIds(t).includes(currentSh.id));
+      const directSheep = state.sheep.filter(sp => sp.pageId === currentSh.pageId && sp.shepherdId === currentSh.id);
+      const taskSheepIds = new Set(directSheep.map(s => s.id));
+      roomTasks.forEach(t => (t.assigneeSubtasks || []).forEach(a => { if (a.personType === 'sheep') taskSheepIds.add(a.personId); }));
+      const assignedSheep = Array.from(taskSheepIds).map(id => findSheep(id)).filter(Boolean);
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-2">
+          ${pageShepherds.map(sh => `
+            <button onclick="navigate('shepherd-rooms', '${sh.id}')" class="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${sh.id === currentSh.id ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+              <span class="w-2.5 h-2.5 rounded-full" style="background-color:${sh.color}"></span>
+              <span>${escapeHTML(sh.name)}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+          <div class="h-2.5 w-full" style="background-color:${currentSh.color}"></div>
+          <div class="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-extrabold text-xl" style="background-color:${currentSh.color}">
+                ${escapeHTML(currentSh.name.charAt(0))}
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-xl font-extrabold text-slate-900">${escapeHTML(currentSh.name)}'s Room</h3>
+                  ${role ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-700 border border-brand-200">${escapeHTML(role.code)} • ${escapeHTML(role.name)}</span>` : ''}
+                </div>
+                <p class="text-xs text-slate-500 mt-1">
+                  ${unit ? `Unit: <strong>${escapeHTML(unit.name)}</strong> • ` : ''}
+                  ${grp ? `Group: <strong>${escapeHTML(grp.name)}</strong> • ` : ''}
+                  ${escapeHTML(currentSh.notes || '')}
+                </p>
+              </div>
+            </div>
+            <button onclick="openTaskModal(null, '${currentSh.pageId}', null, '${currentSh.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold self-start md:self-auto">
+              + Assign Task in Room
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h4 class="text-base font-bold text-slate-900">Assigned Members (Sheep) in ${escapeHTML(currentSh.name)}'s Care (${assignedSheep.length})</h4>
+          ${assignedSheep.length === 0 ? `<p class="text-xs text-slate-500 bg-white p-6 rounded-2xl border border-slate-200">No members assigned to this Shepherd yet.</p>` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${assignedSheep.map(sp => renderSheepCard(sp)).join('')}
+            </div>
+          `}
+        </div>
+
+        <div class="space-y-3">
+          <h4 class="text-base font-bold text-slate-900">Assigned Tasks for ${escapeHTML(currentSh.name)} (${roomTasks.length})</h4>
+          ${renderTaskViewToolbar(roomTasks, assignedSheep)}
+          ${renderTasksByDisplayMode(filterTasksBySearch(roomTasks))}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 4: MEMBERS (SHEEP) PROGRESS DIRECTORY
+    // -------------------------------------------------------------------------
+    function renderSheepProgressView() {
+      const activePage = getActivePage();
+      const members = activePage ? getPageSheep(activePage.id) : state.sheep;
+      const filtered = state.searchQuery
+        ? members.filter(m => `${m.name} ${m.notes || ''} ${m.phone || ''}`.toLowerCase().includes(state.searchQuery))
+        : members;
+
+      document.getElementById('breadcrumb').textContent = `${activePage?.title || 'Workspace'} / Members (Sheep)`;
+      document.getElementById('view-title').textContent = `${activePage?.title || ''} Members Progress`;
+
+      document.getElementById('main-content').innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Members in ${escapeHTML(activePage?.title || 'Workspace')} (${filtered.length})</h3>
+            <p class="text-xs text-slate-500">Click any Member to open their dedicated profile page with Subjects, Studies, Visits & Tasks.</p>
+          </div>
+          <button onclick="openSheepModal(null, null, '${activePage?.id || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Add Member</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${filtered.map(sp => renderSheepCard(sp)).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 5: REMINDERS & REPEAT SCHEDULES
+    // -------------------------------------------------------------------------
+    function renderRemindersView() {
+      const activePage = getActivePage();
+      const remTasks = state.tasks.filter(t => (!activePage || t.pageId === activePage.id) && t.reminder && t.reminder.enabled);
+      document.getElementById('breadcrumb').textContent = `${activePage?.title || 'Workspace'} / Reminders`;
+      document.getElementById('view-title').textContent = 'Reminders & Repeat Schedules';
+
+      document.getElementById('main-content').innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Active Reminders (${remTasks.length})</h3>
+            <p class="text-xs text-slate-500">Scheduled follow-up dates, times, and recurring repeat rules.</p>
+          </div>
+          <button onclick="openTaskModal(null, '${activePage?.id || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Schedule Reminder Task</button>
+        </div>
+        ${renderTasksByDisplayMode(filterTasksBySearch(remTasks))}
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 6: SUBJECTS, GROUPS, UNITS & ROLES DIRECTORY
+    // -------------------------------------------------------------------------
+    function renderDirectoryView() {
+      const activePage = getActivePage();
+      const pageId = activePage?.id;
+      const pageUnits = pageId ? getPageUnits(pageId) : state.units;
+      const pageGroups = pageId ? getPageGroups(pageId) : state.groups;
+
+      document.getElementById('breadcrumb').textContent = 'Setup & Global Lists';
+      document.getElementById('view-title').textContent = 'Subjects, Groups, Units & Roles';
+
+      document.getElementById('main-content').innerHTML = `
+        <!-- Global Admin Subjects -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Global Subjects & Categories (Available Across All Pages)</h3>
+              <p class="text-xs text-slate-500">Admin can add unlimited categories and subjects with custom or auto-assigned colors.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openCategoryModal()" class="admin-only px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">+ Add Category</button>
+              <button onclick="openSubjectModal()" class="admin-only px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">+ Add Subject</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${state.categories.map(cat => `
+              <div class="rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/40">
+                <div class="flex items-center justify-between">
+                  <h4 class="font-bold text-sm text-slate-900">${escapeHTML(cat.name)}</h4>
+                  <div class="flex items-center gap-1">
+                    <button onclick="openSubjectModal('${cat.id}')" class="admin-only text-xs font-semibold text-brand-600 hover:underline">+ Subject</button>
+                    <button onclick="deleteCategory('${cat.id}')" class="admin-only text-xs text-rose-500 hover:text-rose-700 ml-1">×</button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  ${cat.subjects.map(sub => `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-white shadow-2xs" style="background-color:${sub.color}">
+                      <span>${escapeHTML(sub.name)}</span>
+                      <button onclick="openSubjectModal('${cat.id}', '${sub.id}')" class="hover:opacity-80" title="Edit Subject">✎</button>
+                      <button onclick="deleteSubject('${cat.id}', '${sub.id}')" class="admin-only hover:opacity-80" title="Delete Subject">×</button>
+                    </span>
+                  `).join('') || '<span class="text-xs text-slate-400 italic">No subjects yet</span>'}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Page-Scoped Units & Groups -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage?.title || '')} Units (${pageUnits.length})</h3>
+              <button onclick="openUnitModal(null, '${pageId || ''}')" class="admin-only px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ Add Unit</button>
+            </div>
+            <div class="space-y-2.5">
+              ${pageUnits.map(u => {
+                const inc = findShepherd(u.inchargeShepherdId);
+                return `
+                  <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">${escapeHTML(u.name)}</div>
+                      <div class="text-xs text-slate-500">Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'}</div>
+                    </div>
+                    <div class="flex items-center gap-1 admin-only">
+                      <button onclick="openUnitModal('${u.id}')" class="p-1.5 text-slate-400 hover:text-slate-700"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteUnit('${u.id}')" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<p class="text-xs text-slate-400">No units in this page.</p>'}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage?.title || '')} Groups (${pageGroups.length})</h3>
+              <button onclick="openGroupModal(null, '${pageId || ''}')" class="admin-only px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ Add Group</button>
+            </div>
+            <div class="space-y-2.5">
+              ${pageGroups.map(g => {
+                const inc = findShepherd(g.inchargeShepherdId);
+                const u = findUnit(g.unitId);
+                return `
+                  <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">${escapeHTML(g.name)}</div>
+                      <div class="text-xs text-slate-500">Incharge: ${inc ? escapeHTML(inc.name) : 'Unassigned'} ${u ? `• Unit: ${escapeHTML(u.name)}` : ''}</div>
+                    </div>
+                    <div class="flex items-center gap-1 admin-only">
+                      <button onclick="openGroupModal('${g.id}')" class="p-1.5 text-slate-400 hover:text-slate-700"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteGroup('${g.id}')" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<p class="text-xs text-slate-400">No groups in this page.</p>'}
+            </div>
+          </div>
+        </div>
+
+        <!-- Shepherd Roles -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Shepherd Roles (${state.roles.length})</h3>
+              <p class="text-xs text-slate-500">Custom leadership roles assignable to Shepherds.</p>
+            </div>
+            <button onclick="openRoleModal()" class="admin-only px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Add Role</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${state.roles.map(r => `
+              <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-semibold text-slate-800">
+                <strong class="text-brand-700">${escapeHTML(r.code)}</strong>
+                <span>${escapeHTML(r.name)}</span>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. SUBTASK & QUICK ACTIVITY INTERACTIONS
+    // =========================================================================
+    function toggleAssigneeSubtask(taskId, subId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const item = (task.assigneeSubtasks || []).find(a => a.id === subId);
+      if (item) item.completed = !item.completed;
+      saveState();
+      renderCurrentView();
+    }
+
+    function toggleCustomSubtask(taskId, subId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const item = (task.customSubtasks || []).find(c => c.id === subId);
+      if (item) item.completed = !item.completed;
+      saveState();
+      renderCurrentView();
+    }
+
+    function toggleTaskCompleteDirect(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      task.completed = !task.completed;
+      saveState();
+      renderCurrentView();
+    }
+
+    function deleteCustomSubtask(taskId, subId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      task.customSubtasks = (task.customSubtasks || []).filter(c => c.id !== subId);
+      saveState();
+      renderCurrentView();
+    }
+
+    function promptQuickSubtask(taskId) {
+      openModal(
+        'Add Subtask',
+        `<div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Subtask Title</label>
+          <input id="inp-quick-sub" type="text" placeholder="e.g., Follow-up prayer call" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>`,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+         <button onclick="saveQuickSubtask('${taskId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Add Subtask</button>`
+      );
+    }
+
+    function saveQuickSubtask(taskId) {
+      const val = document.getElementById('inp-quick-sub')?.value.trim();
+      if (!val) return showToast('Enter a subtask title', 'error');
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      task.customSubtasks = task.customSubtasks || [];
+      task.customSubtasks.push({ id: uid('cs'), title: val, completed: false });
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Subtask added');
+    }
+
+    function promptAddCustomTaskType(memberId = null) {
+      openModal(
+        'Add Custom Activity Type',
+        `<div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">New Type Name</label>
+          <input id="inp-custom-type" type="text" placeholder="e.g., Counseling, Fasting, Baptism Prep" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>`,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+         <button onclick="saveCustomTaskType('${memberId || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Add Type</button>`
+      );
+    }
+
+    function saveCustomTaskType(memberId) {
+      const val = document.getElementById('inp-custom-type')?.value.trim();
+      if (!val) return showToast('Enter a type name', 'error');
+      if (!state.taskTypes.includes(val)) state.taskTypes.push(val);
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast(`Added "${val}" activity type`);
+    }
+
+    function openMemberQuickSubjectPicker(memberId) {
+      const sp = findSheep(memberId);
+      if (!sp) return;
+      const pageShepherds = getPageShepherds(sp.pageId);
+
+      openModal(
+        `Assign Subject to ${sp.name}`,
+        `
+          <p class="text-xs text-slate-500">Select any Subject from the Admin Global Subjects list to turn it into a tracked task for <strong>${escapeHTML(sp.name)}</strong>.</p>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Assign Shepherds (Optional / Multiple)</label>
+            <div class="flex flex-wrap gap-2">
+              ${pageShepherds.map(sh => `
+                <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs cursor-pointer">
+                  <input type="checkbox" class="quick-sub-sh" value="${sh.id}" ${sh.id === sp.shepherdId ? 'checked' : ''} />
+                  <span class="w-2 h-2 rounded-full" style="background-color:${sh.color}"></span>
+                  <span>${escapeHTML(sh.name)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+          <div class="space-y-3 max-h-72 overflow-y-auto pt-2">
+            ${state.categories.map(cat => `
+              <div class="border border-slate-200 rounded-xl p-3 space-y-2">
+                <div class="text-xs font-bold text-slate-700">${escapeHTML(cat.name)}</div>
+                <div class="flex flex-wrap gap-2">
+                  ${cat.subjects.map(sub => `
+                    <button onclick="assignQuickSubjectToMember('${sp.id}', '${cat.id}', '${sub.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90 transition shadow-2xs" style="background-color:${sub.color}">
+                      + ${escapeHTML(sub.name)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Close</button>`
+      );
+    }
+
+    function assignQuickSubjectToMember(memberId, categoryId, subjectId) {
+      const sp = findSheep(memberId);
+      const sub = findSubject(subjectId);
+      if (!sp || !sub) return;
+      const page = state.pages.find(p => p.id === sp.pageId) || getActivePage();
+      const selectedShepherds = Array.from(document.querySelectorAll('.quick-sub-sh:checked')).map(el => el.value);
+      if (selectedShepherds.length === 0 && sp.shepherdId) selectedShepherds.push(sp.shepherdId);
+
+      const today = new Date().toISOString().split('T')[0];
+      state.tasks.unshift({
+        id: uid('task'),
+        pageId: sp.pageId,
+        projectId: page?.projects?.[0]?.id || '',
+        taskType: 'Subject',
+        title: sub.name,
+        notes: `Subject assigned from ${sub.categoryName}`,
+        scope: 'personal',
+        categoryId,
+        subjectId,
+        shepherdId: selectedShepherds[0] || sp.shepherdId || '',
+        assignedShepherdIds: selectedShepherds,
+        groupId: sp.groupId || '',
+        unitId: sp.unitId || '',
+        fromDate: today,
+        toDate: '',
+        reminder: { enabled: false, date: today, time: '09:00', repeat: 'none', interval: 1, daysOfWeek: [] },
+        assigneeSubtasks: [{ id: uid('as'), personType: 'sheep', personId: sp.id, completed: false }],
+        customSubtasks: []
+      });
+
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast(`Assigned "${sub.name}" to ${sp.name}`);
+    }
+
+    // =========================================================================
+    // 6. CRUD MODALS (PAGES, PROJECTS, TASKS, SHEEP, SHEPHERDS, SUBJECTS, ETC.)
+    // =========================================================================
+    function openModal(title, bodyHTML, footerHTML) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHTML;
+      document.getElementById('modal-footer').innerHTML = footerHTML;
+      const overlay = document.getElementById('modal-overlay');
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() {
+      const overlay = document.getElementById('modal-overlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+    }
+
+    // --- PAGE MODAL ---
+    function openPageModal(pageId = null) {
+      const page = pageId ? state.pages.find(p => p.id === pageId) : null;
+      openModal(
+        page ? 'Edit Page' : 'Create New Page',
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Page Name (e.g., Nellore, Guntur)</label>
+            <input id="inp-page-title" type="text" value="${escapeHTML(page?.title || '')}" placeholder="Enter page title" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Description</label>
+            <textarea id="inp-page-desc" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHTML(page?.description || '')}</textarea>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="savePage('${pageId || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Page</button>
+        `
+      );
+    }
+
+    function savePage(pageId) {
+      const title = document.getElementById('inp-page-title').value.trim();
+      const description = document.getElementById('inp-page-desc').value.trim();
+      if (!title) return showToast('Page title is required', 'error');
+
+      if (pageId) {
+        const p = state.pages.find(x => x.id === pageId);
+        if (p) { p.title = title; p.description = description; }
+      } else {
+        const newId = uid('page');
+        state.pages.push({
+          id: newId,
+          title,
+          description,
+          projects: [{ id: uid('proj'), title: `${title} General Care`, description: 'Default project', fromDate: '', toDate: '' }]
+        });
+        state.activePageId = newId;
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Page saved');
+    }
+
+    function deletePage(pageId) {
+      if (state.pages.length <= 1) return showToast('At least one page must remain', 'error');
+      state.pages = state.pages.filter(p => p.id !== pageId);
+      state.tasks = state.tasks.filter(t => t.pageId !== pageId);
+      state.sheep = state.sheep.filter(s => s.pageId !== pageId);
+      state.shepherds = state.shepherds.filter(s => s.pageId !== pageId);
+      state.activePageId = state.pages[0].id;
+      saveState();
+      renderCurrentView();
+      showToast('Page deleted');
+    }
+
+    // --- PROJECT MODAL ---
+    function openProjectModal(pageId, projectId = null) {
+      const page = state.pages.find(p => p.id === pageId);
+      if (!page) return;
+      const proj = projectId ? page.projects.find(pr => pr.id === projectId) : null;
+      openModal(
+        proj ? 'Edit Project' : `Add Project to ${page.title}`,
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Project Title</label>
+            <input id="inp-proj-title" type="text" value="${escapeHTML(proj?.title || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Description</label>
+            <textarea id="inp-proj-desc" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHTML(proj?.description || '')}</textarea>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">From Date</label>
+              <input id="inp-proj-from" type="date" value="${proj?.fromDate || ''}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">To Date</label>
+              <input id="inp-proj-to" type="date" value="${proj?.toDate || ''}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveProject('${pageId}', '${projectId || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Project</button>
+        `
+      );
+    }
+
+    function saveProject(pageId, projectId) {
+      const page = state.pages.find(p => p.id === pageId);
+      if (!page) return;
+      const title = document.getElementById('inp-proj-title').value.trim();
+      const description = document.getElementById('inp-proj-desc').value.trim();
+      const fromDate = document.getElementById('inp-proj-from').value;
+      const toDate = document.getElementById('inp-proj-to').value;
+      if (!title) return showToast('Project title is required', 'error');
+
+      if (projectId) {
+        const pr = page.projects.find(x => x.id === projectId);
+        if (pr) Object.assign(pr, { title, description, fromDate, toDate });
+      } else {
+        page.projects.push({ id: uid('proj'), title, description, fromDate, toDate });
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Project saved');
+    }
+
+    function deleteProject(pageId, projectId) {
+      const page = state.pages.find(p => p.id === pageId);
+      if (!page) return;
+      page.projects = page.projects.filter(pr => pr.id !== projectId);
+      if (state.activeProjectId === projectId) state.activeProjectId = 'all';
+      saveState();
+      renderCurrentView();
+      showToast('Project deleted');
+    }
+
+    // --- TASK MODAL ---
+    function openTaskModal(taskId = null, presetPageId = null, presetProjectId = null, presetShepherdId = null, presetSheepId = null, presetType = null) {
+      const task = taskId ? state.tasks.find(t => t.id === taskId) : null;
+      const pageId = task?.pageId || presetPageId || state.activePageId || state.pages[0]?.id;
+      const page = state.pages.find(p => p.id === pageId) || state.pages[0];
+      const pageSheep = getPageSheep(page.id);
+      const pageShepherds = getPageShepherds(page.id);
+      const pageGroups = getPageGroups(page.id);
+      const pageUnits = getPageUnits(page.id);
+
+      const selectedSheepIds = new Set(
+        task ? (task.assigneeSubtasks || []).filter(a => a.personType === 'sheep').map(a => a.personId) : (presetSheepId ? [presetSheepId] : [])
+      );
+      const selectedShIds = new Set(
+        task ? getTaskAssignedShepherdIds(task) : (presetShepherdId ? [presetShepherdId] : [])
+      );
+      const currentType = task?.taskType || presetType || 'Task';
+      const rem = task?.reminder || { enabled: false, date: '', time: '09:00', repeat: 'none', interval: 1, daysOfWeek: [] };
+
+      openModal(
+        task ? 'Edit Task' : `Create Task in ${page.title}`,
+        `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Activity Type</label>
+              <select id="inp-task-type" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                ${state.taskTypes.map(tt => `<option value="${escapeHTML(tt)}" ${tt === currentType ? 'selected' : ''}>${escapeHTML(tt)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Project (${escapeHTML(page.title)})</label>
+              <select id="inp-task-proj" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">No Specific Project</option>
+                ${page.projects.map(pr => `<option value="${pr.id}" ${(task?.projectId || presetProjectId) === pr.id ? 'selected' : ''}>${escapeHTML(pr.title)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Task / Subject Title</label>
+            <input id="inp-task-title" type="text" value="${escapeHTML(task?.title || '')}" placeholder="Enter task title" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Global Subject (Optional)</label>
+              <select id="inp-task-subject" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">-- Select Subject --</option>
+                ${state.categories.map(cat => `
+                  <optgroup label="${escapeHTML(cat.name)}">
+                    ${cat.subjects.map(sub => `<option value="${cat.id}|${sub.id}" ${task?.subjectId === sub.id ? 'selected' : ''}>${escapeHTML(sub.name)}</option>`).join('')}
+                  </optgroup>
+                `).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Task Scope</label>
+              <select id="inp-task-scope" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="personal" ${(task?.scope || 'personal') === 'personal' ? 'selected' : ''}>Personal</option>
+                <option value="group" ${task?.scope === 'group' ? 'selected' : ''}>Group</option>
+                <option value="unit" ${task?.scope === 'unit' ? 'selected' : ''}>Unit</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Group (${escapeHTML(page.title)})</label>
+              <select id="inp-task-group" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">None</option>
+                ${pageGroups.map(g => `<option value="${g.id}" ${task?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Unit (${escapeHTML(page.title)})</label>
+              <select id="inp-task-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">None</option>
+                ${pageUnits.map(u => `<option value="${u.id}" ${task?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Assign Shepherds (Multiple Allowed — Syncs to Shepherd Rooms)</label>
+            <div class="flex flex-wrap gap-2 p-2.5 rounded-xl border border-slate-200 max-h-28 overflow-y-auto">
+              ${pageShepherds.map(sh => `
+                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 text-xs cursor-pointer">
+                  <input type="checkbox" class="task-sh-cb" value="${sh.id}" ${selectedShIds.has(sh.id) ? 'checked' : ''} />
+                  <span class="w-2 h-2 rounded-full" style="background-color:${sh.color}"></span>
+                  <span>${escapeHTML(sh.name)}</span>
+                </label>
+              `).join('') || '<span class="text-xs text-slate-400">No shepherds in this page</span>'}
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Assign Members / Sheep (Each becomes an auto-subtask)</label>
+            <div class="flex flex-wrap gap-2 p-2.5 rounded-xl border border-slate-200 max-h-32 overflow-y-auto">
+              ${pageSheep.map(sp => `
+                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 text-xs cursor-pointer">
+                  <input type="checkbox" class="task-sp-cb" value="${sp.id}" ${selectedSheepIds.has(sp.id) ? 'checked' : ''} />
+                  <span class="w-2 h-2 rounded-full" style="background-color:${sp.color}"></span>
+                  <span>${escapeHTML(sp.name)}</span>
+                </label>
+              `).join('') || '<span class="text-xs text-slate-400">No members in this page</span>'}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">From Date</label>
+              <input id="inp-task-from" type="date" value="${task?.fromDate || ''}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">To Date</label>
+              <input id="inp-task-to" type="date" value="${task?.toDate || ''}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/70 space-y-2.5">
+            <label class="flex items-center gap-2 text-xs font-bold text-amber-900 cursor-pointer">
+              <input id="inp-rem-enabled" type="checkbox" ${rem.enabled ? 'checked' : ''} />
+              <span>Enable Reminder & Repeat Schedule</span>
+            </label>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="inp-rem-date" type="date" value="${rem.date || ''}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
+              <input id="inp-rem-time" type="time" value="${rem.time || '09:00'}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
+              <select id="inp-rem-repeat" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white">
+                <option value="none" ${rem.repeat === 'none' ? 'selected' : ''}>One-time</option>
+                <option value="daily" ${rem.repeat === 'daily' ? 'selected' : ''}>Daily</option>
+                <option value="weekly" ${rem.repeat === 'weekly' ? 'selected' : ''}>Weekly</option>
+                <option value="monthly" ${rem.repeat === 'monthly' ? 'selected' : ''}>Monthly</option>
+                <option value="yearly" ${rem.repeat === 'yearly' ? 'selected' : ''}>Yearly</option>
+                <option value="custom" ${rem.repeat === 'custom' ? 'selected' : ''}>Custom Days</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Notes</label>
+            <textarea id="inp-task-notes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm">${escapeHTML(task?.notes || '')}</textarea>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveTask('${taskId || ''}', '${page.id}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Task</button>
+        `
+      );
+    }
+
+    function saveTask(taskId, pageId) {
+      const taskType = document.getElementById('inp-task-type').value;
+      const projectId = document.getElementById('inp-task-proj').value;
+      const subCombo = document.getElementById('inp-task-subject').value;
+      const [categoryId, subjectId] = subCombo ? subCombo.split('|') : ['', ''];
+      let title = document.getElementById('inp-task-title').value.trim();
+      if (!title && subjectId) title = findSubject(subjectId)?.name || '';
+      if (!title) return showToast('Task title or Subject is required', 'error');
+
+      const scope = document.getElementById('inp-task-scope').value;
+      const groupId = document.getElementById('inp-task-group').value;
+      const unitId = document.getElementById('inp-task-unit').value;
+      const fromDate = document.getElementById('inp-task-from').value;
+      const toDate = document.getElementById('inp-task-to').value;
+      const notes = document.getElementById('inp-task-notes').value.trim();
+
+      const assignedShepherdIds = Array.from(document.querySelectorAll('.task-sh-cb:checked')).map(el => el.value);
+      const selectedSheepIds = Array.from(document.querySelectorAll('.task-sp-cb:checked')).map(el => el.value);
+
+      const reminder = {
+        enabled: document.getElementById('inp-rem-enabled').checked,
+        date: document.getElementById('inp-rem-date').value,
+        time: document.getElementById('inp-rem-time').value,
+        repeat: document.getElementById('inp-rem-repeat').value,
+        interval: 1,
+        daysOfWeek: []
+      };
+
+      const existing = taskId ? state.tasks.find(t => t.id === taskId) : null;
+      const prevMap = new Map((existing?.assigneeSubtasks || []).map(a => [a.personId, a]));
+
+      const assigneeSubtasks = selectedSheepIds.map(spId => {
+        const prev = prevMap.get(spId);
+        return prev ? prev : { id: uid('as'), personType: 'sheep', personId: spId, completed: false };
+      });
+
+      if (existing) {
+        Object.assign(existing, {
+          taskType, projectId, title, notes, scope, categoryId, subjectId,
+          shepherdId: assignedShepherdIds[0] || '',
+          assignedShepherdIds, groupId, unitId, fromDate, toDate, reminder, assigneeSubtasks
+        });
+      } else {
+        state.tasks.unshift({
+          id: uid('task'),
+          pageId, projectId, taskType, title, notes, scope, categoryId, subjectId,
+          shepherdId: assignedShepherdIds[0] || '',
+          assignedShepherdIds, groupId, unitId, fromDate, toDate, reminder,
+          assigneeSubtasks,
+          customSubtasks: []
+        });
+      }
+
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Task saved');
+    }
+
+    function deleteTask(taskId) {
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      saveState();
+      renderCurrentView();
+      showToast('Task deleted');
+    }
+
+    // --- SHEEP (MEMBER) MODAL ---
+    function openSheepModal(sheepId = null, presetShepherdId = null, presetPageId = null) {
+      const sp = sheepId ? findSheep(sheepId) : null;
+      const pageId = sp?.pageId || presetPageId || state.activePageId || state.pages[0]?.id;
+      const page = state.pages.find(p => p.id === pageId);
+      const pageShepherds = getPageShepherds(pageId);
+      const pageGroups = getPageGroups(pageId);
+      const pageUnits = getPageUnits(pageId);
+      const color = sp?.color || getAutoColor(1);
+
+      openModal(
+        sp ? `Edit Member (${page?.title || ''})` : `Add Member to ${page?.title || ''}`,
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Member (Sheep) Name</label>
+            <input id="inp-sp-name" type="text" value="${escapeHTML(sp?.name || '')}" placeholder="Full name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Primary Shepherd</label>
+              <select id="inp-sp-sh" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">Unassigned</option>
+                ${pageShepherds.map(sh => `<option value="${sh.id}" ${(sp?.shepherdId || presetShepherdId) === sh.id ? 'selected' : ''}>${escapeHTML(sh.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Badge Color</label>
+              <input id="inp-sp-color" type="color" value="${color}" class="w-full h-10 rounded-xl border border-slate-200 cursor-pointer" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Group</label>
+              <select id="inp-sp-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">None</option>
+                ${pageGroups.map(g => `<option value="${g.id}" ${sp?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Unit</label>
+              <select id="inp-sp-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">None</option>
+                ${pageUnits.map(u => `<option value="${u.id}" ${sp?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Phone / Contact</label>
+            <input id="inp-sp-phone" type="text" value="${escapeHTML(sp?.phone || '')}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Notes</label>
+            <textarea id="inp-sp-notes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm">${escapeHTML(sp?.notes || '')}</textarea>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveSheep('${sheepId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Member</button>
+        `
+      );
+    }
+
+    function saveSheep(sheepId, pageId) {
+      const name = document.getElementById('inp-sp-name').value.trim();
+      if (!name) return showToast('Member name is required', 'error');
+      const data = {
+        pageId,
+        name,
+        shepherdId: document.getElementById('inp-sp-sh').value,
+        color: document.getElementById('inp-sp-color').value,
+        groupId: document.getElementById('inp-sp-grp').value,
+        unitId: document.getElementById('inp-sp-unit').value,
+        phone: document.getElementById('inp-sp-phone').value.trim(),
+        notes: document.getElementById('inp-sp-notes').value.trim()
+      };
+      if (sheepId) {
+        const sp = findSheep(sheepId);
+        if (sp) Object.assign(sp, data);
+      } else {
+        state.sheep.push({ id: uid('sp'), ...data });
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Member saved');
+    }
+
+    function deleteSheep(sheepId) {
+      state.sheep = state.sheep.filter(s => s.id !== sheepId);
+      state.tasks.forEach(t => {
+        t.assigneeSubtasks = (t.assigneeSubtasks || []).filter(a => !(a.personType === 'sheep' && a.personId === sheepId));
+      });
+      if (state.activeView === 'member-detail' && state.activeMemberId === sheepId) {
+        state.activeView = 'pages';
+      }
+      saveState();
+      renderCurrentView();
+      showToast('Member removed');
+    }
+
+    // --- SHEPHERD MODAL ---
+    function openShepherdModal(shepherdId = null, presetPageId = null) {
+      const sh = shepherdId ? findShepherd(shepherdId) : null;
+      const pageId = sh?.pageId || presetPageId || state.activePageId || state.pages[0]?.id;
+      const page = state.pages.find(p => p.id === pageId);
+      const pageGroups = getPageGroups(pageId);
+      const pageUnits = getPageUnits(pageId);
+      const color = sh?.color || getAutoColor(2);
+
+      openModal(
+        sh ? `Edit Shepherd (${page?.title || ''})` : `Add Shepherd to ${page?.title || ''}`,
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Shepherd Name</label>
+            <input id="inp-sh-name" type="text" value="${escapeHTML(sh?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Role</label>
+              <select id="inp-sh-role" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                ${state.roles.map(r => `<option value="${r.id}" ${sh?.roleId === r.id ? 'selected' : ''}>${escapeHTML(r.code)} — ${escapeHTML(r.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Color</label>
+              <input id="inp-sh-color" type="color" value="${color}" class="w-full h-10 rounded-xl border border-slate-200 cursor-pointer" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Group</label>
+              <select id="inp-sh-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">None</option>
+                ${pageGroups.map(g => `<option value="${g.id}" ${sh?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Unit</label>
+              <select id="inp-sh-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <option value="">None</option>
+                ${pageUnits.map(u => `<option value="${u.id}" ${sh?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Notes</label>
+            <textarea id="inp-sh-notes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm">${escapeHTML(sh?.notes || '')}</textarea>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveShepherd('${shepherdId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Shepherd</button>
+        `
+      );
+    }
+
+    function saveShepherd(shepherdId, pageId) {
+      const name = document.getElementById('inp-sh-name').value.trim();
+      if (!name) return showToast('Shepherd name is required', 'error');
+      const data = {
+        pageId,
+        name,
+        roleId: document.getElementById('inp-sh-role').value,
+        color: document.getElementById('inp-sh-color').value,
+        groupId: document.getElementById('inp-sh-grp').value,
+        unitId: document.getElementById('inp-sh-unit').value,
+        notes: document.getElementById('inp-sh-notes').value.trim()
+      };
+      if (shepherdId) {
+        const sh = findShepherd(shepherdId);
+        if (sh) Object.assign(sh, data);
+      } else {
+        state.shepherds.push({ id: uid('sh'), ...data });
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Shepherd saved');
+    }
+
+    // --- SUBJECT, CATEGORY, UNIT, GROUP & ROLE MODALS ---
+    function openCategoryModal() {
+      openModal(
+        'Add Global Subject Category',
+        `<div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Category Name</label>
+          <input id="inp-cat-name" type="text" placeholder="e.g., Discipleship Level 2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>`,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+         <button onclick="saveCategory()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Category</button>`
+      );
+    }
+
+    function saveCategory() {
+      const name = document.getElementById('inp-cat-name').value.trim();
+      if (!name) return showToast('Category name is required', 'error');
+      state.categories.push({ id: uid('cat'), name, subjects: [] });
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Category added');
+    }
+
+    function deleteCategory(catId) {
+      state.categories = state.categories.filter(c => c.id !== catId);
+      saveState();
+      renderCurrentView();
+    }
+
+    function openSubjectModal(presetCatId = null, subjectId = null) {
+      const cat = presetCatId ? state.categories.find(c => c.id === presetCatId) : state.categories[0];
+      const sub = (cat && subjectId) ? cat.subjects.find(s => s.id === subjectId) : null;
+      const color = sub?.color || getAutoColor(3);
+      openModal(
+        sub ? 'Edit Subject' : 'Add Global Subject',
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Category</label>
+            <select id="inp-sub-cat" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+              ${state.categories.map(c => `<option value="${c.id}" ${c.id === (cat?.id || '') ? 'selected' : ''}>${escapeHTML(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Subject Name</label>
+            <input id="inp-sub-name" type="text" value="${escapeHTML(sub?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Subject Color</label>
+            <input id="inp-sub-color" type="color" value="${color}" class="w-full h-10 rounded-xl border border-slate-200 cursor-pointer" />
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveSubject('${presetCatId || ''}', '${subjectId || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Subject</button>
+        `
+      );
+    }
+
+    function saveSubject(oldCatId, subjectId) {
+      const targetCatId = document.getElementById('inp-sub-cat').value;
+      const name = document.getElementById('inp-sub-name').value.trim();
+      const color = document.getElementById('inp-sub-color').value;
+      if (!name) return showToast('Subject name is required', 'error');
+
+      const targetCat = state.categories.find(c => c.id === targetCatId);
+      if (!targetCat) return;
+
+      if (subjectId && oldCatId) {
+        const oldCat = state.categories.find(c => c.id === oldCatId);
+        if (oldCat) oldCat.subjects = oldCat.subjects.filter(s => s.id !== subjectId);
+        targetCat.subjects.push({ id: subjectId, name, color });
+      } else {
+        targetCat.subjects.push({ id: uid('sub'), name, color });
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Global Subject saved');
+    }
+
+    function deleteSubject(catId, subjectId) {
+      const cat = state.categories.find(c => c.id === catId);
+      if (cat) cat.subjects = cat.subjects.filter(s => s.id !== subjectId);
+      saveState();
+      renderCurrentView();
+    }
+
+    function openUnitModal(unitId = null, presetPageId = null) {
+      const u = unitId ? findUnit(unitId) : null;
+      const pageId = u?.pageId || presetPageId || state.activePageId;
+      const pageShepherds = getPageShepherds(pageId);
+      openModal(
+        u ? 'Edit Unit' : 'Add Unit',
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Name</label>
+            <input id="inp-u-name" type="text" value="${escapeHTML(u?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Incharge (Shepherd)</label>
+            <select id="inp-u-inc" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+              <option value="">Unassigned</option>
+              ${pageShepherds.map(sh => `<option value="${sh.id}" ${u?.inchargeShepherdId === sh.id ? 'selected' : ''}>${escapeHTML(sh.name)}</option>`).join('')}
+            </select>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+         <button onclick="saveUnit('${unitId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Unit</button>`
+      );
+    }
+
+    function saveUnit(unitId, pageId) {
+      const name = document.getElementById('inp-u-name').value.trim();
+      const inchargeShepherdId = document.getElementById('inp-u-inc').value;
+      if (!name) return showToast('Unit name required', 'error');
+      if (unitId) {
+        const u = findUnit(unitId);
+        if (u) Object.assign(u, { name, inchargeShepherdId });
+      } else {
+        state.units.push({ id: uid('unit'), pageId, name, inchargeShepherdId, description: '' });
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+    }
+
+    function deleteUnit(unitId) {
+      state.units = state.units.filter(u => u.id !== unitId);
+      saveState();
+      renderCurrentView();
+    }
+
+    function openGroupModal(groupId = null, presetPageId = null) {
+      const g = groupId ? findGroup(groupId) : null;
+      const pageId = g?.pageId || presetPageId || state.activePageId;
+      const pageShepherds = getPageShepherds(pageId);
+      const pageUnits = getPageUnits(pageId);
+      openModal(
+        g ? 'Edit Group' : 'Add Group',
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Group Name</label>
+            <input id="inp-g-name" type="text" value="${escapeHTML(g?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Parent Unit</label>
+            <select id="inp-g-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+              <option value="">None</option>
+              ${pageUnits.map(u => `<option value="${u.id}" ${g?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Group Incharge (Shepherd)</label>
+            <select id="inp-g-inc" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+              <option value="">Unassigned</option>
+              ${pageShepherds.map(sh => `<option value="${sh.id}" ${g?.inchargeShepherdId === sh.id ? 'selected' : ''}>${escapeHTML(sh.name)}</option>`).join('')}
+            </select>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+         <button onclick="saveGroup('${groupId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Group</button>`
+      );
+    }
+
+    function saveGroup(groupId, pageId) {
+      const name = document.getElementById('inp-g-name').value.trim();
+      const unitId = document.getElementById('inp-g-unit').value;
+      const inchargeShepherdId = document.getElementById('inp-g-inc').value;
+      if (!name) return showToast('Group name required', 'error');
+      if (groupId) {
+        const g = findGroup(groupId);
+        if (g) Object.assign(g, { name, unitId, inchargeShepherdId });
+      } else {
+        state.groups.push({ id: uid('grp'), pageId, name, unitId, inchargeShepherdId, description: '' });
+      }
+      saveState();
+      closeModal();
+      renderCurrentView();
+    }
+
+    function deleteGroup(groupId) {
+      state.groups = state.groups.filter(g => g.id !== groupId);
+      saveState();
+      renderCurrentView();
+    }
+
+    function openRoleModal() {
+      openModal(
+        'Add Shepherd Role',
+        `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Short Code (e.g., ZGL, Mentor)</label>
+            <input id="inp-r-code" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Role Full Title</label>
+            <input id="inp-r-name" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+         <button onclick="saveRole()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Add Role</button>`
+      );
+    }
+
+    function saveRole() {
+      const code = document.getElementById('inp-r-code').value.trim();
+      const name = document.getElementById('inp-r-name').value.trim();
+      if (!code || !name) return showToast('Code and title required', 'error');
+      state.roles.push({ id: uid('role'), code, name });
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Role added');
+    }
+
+    // =========================================================================
+    // 7. TOASTS, RESET & INITIALIZATION
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white transition ${type === 'error' ? 'bg-rose-600' : 'bg-slate-900'}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    function confirmResetDemo() {
+      openModal(
+        'Reset Demo Data?',
+        `<p class="text-sm text-slate-600">This will restore the default Nellore and Vijayawada sample workspace. Custom changes will be overwritten.</p>`,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+         <button onclick="executeResetDemo()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Reset Data</button>`
+      );
+    }
+
+    function executeResetDemo() {
+      state = createInitialState();
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Demo data restored');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCurrentView();
+    });
+  </script>
+</body>
+</html>
