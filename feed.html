@@ -4364,7 +4364,7 @@
         title = `${page.title} — Page Join Link & QR`;
         subtitle = `Invite members and shepherds to join ${escapeHTML(page.title)}. Users who join via this link appear in the Page directory, where Admin can appoint them as Group Incharges or Unit Incharges.`;
         joinUrl = `${origin}${pathname}?page_invite=${page.id}`;
-        shareText = encodeURIComponent(`🌿 *Join ${page.title} on Feed*\n\nYou are invited to join our church page *${page.title}* on Feed. Click the link to register with your Google account:\n${joinUrl}`);
+        shareText = encodeURIComponent(`🌿 *Join ${page.title} on Feed*\n\nYou are invited to join our church page *${page.title}* on Feed. Click the link to register or sign in:\n${joinUrl}`);
       } else if (type === 'group') {
         const grp = findGroup(targetId);
         if (!grp) return;
