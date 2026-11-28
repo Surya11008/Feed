@@ -39,6 +39,7 @@
     body { font-family: 'Inter', sans-serif; }
     .progress-fill { transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
     body.editor-mode .admin-only { display: none !important; }
+    body.not-super-admin .super-admin-only { display: none !important; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
@@ -132,7 +133,7 @@
       </div>
 
       <!-- Mode Switcher (Admin vs Editor) -->
-      <div class="px-4 pt-4">
+      <div class="px-4 pt-4" id="mode-switcher-container">
         <div class="bg-slate-100 p-1 rounded-xl grid grid-cols-2 gap-1 text-xs font-semibold">
           <button id="btn-mode-admin" onclick="setMode('admin')" class="py-2 px-3 rounded-lg bg-white text-brand-700 shadow-2xs transition flex items-center justify-center gap-1.5">
             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Admin
@@ -182,6 +183,12 @@
           <span>Subjects, Groups & Roles</span>
         </button>
 
+        
+        <button id="nav-admin-panel-btn" onclick="navigate('admin-panel')" data-nav="admin-panel" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="shield" class="w-4 h-4 text-amber-600"></i>
+          <span>Admin & Permissions</span>
+          <span class="ml-auto text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">Admin</span>
+        </button>
         <button onclick="navigate('history')" data-nav="history" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
           <i data-lucide="history" class="w-4 h-4"></i>
           <span>Modification History</span>
@@ -370,6 +377,22 @@
 
     let state = loadState();
 
+    
+    const SNI_OFFICIAL_ROLES = [
+      { id: 'MEM', code: 'MEM', name: 'Member (MEM)', level: 1 },
+      { id: 'EVA', code: 'EVA', name: 'Evangelist (EVA)', level: 2 },
+      { id: 'CW', code: 'CW', name: 'Co-Worker (CW)', level: 3 },
+      { id: 'UL', code: 'UL', name: 'Unit Leader (UL)', level: 4 },
+      { id: 'GL', code: 'GL', name: 'Group Leader (GL)', level: 5 },
+      { id: 'PTS', code: 'PTS', name: 'Pre-Theological Student (PTS)', level: 6 },
+      { id: 'TS', code: 'TS', name: 'Theological Student (TS)', level: 7 },
+      { id: 'PBCL', code: 'PBCL', name: 'Pre-Branch Church Leader (PBCL)', level: 8 },
+      { id: 'DEA', code: 'DEA', name: 'Deacon / Deaconess (DEA)', level: 9 },
+      { id: '(D) OS', code: '(D) OS', name: 'Deputy Overseer ((D) OS)', level: 10 },
+      { id: 'OS', code: 'OS', name: 'Overseer (OS)', level: 11 },
+      { id: 'ADMIN', code: 'ADMIN', name: 'Administrator (ADMIN)', level: 12 }
+    ];
+
     function loadState() {
       try {
         ['feed_app_state_v5', 'feed_app_state_v4', 'feed_app_state_v3', 'feed_app_state_v2', 'feed_app_state_v1', 'feed_pastoral_state_v1'].forEach(k => {
@@ -380,6 +403,8 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.pages)) {
+            parsed.roles = SNI_OFFICIAL_ROLES;
+            parsed.inchargeEditPermission = parsed.inchargeEditPermission || false;
             parsed.taskTypes = parsed.taskTypes || ['Subject', 'Study', 'Visit', 'Task', 'Others'];
             parsed.taskDisplayMode = parsed.taskDisplayMode || 'grid';
             parsed.activePageTab = parsed.activePageTab || 'overview';
@@ -1423,47 +1448,83 @@ function escapeHTML(str) {
       showToast(`Switched to ${mode === 'admin' ? 'Admin' : 'Editor'} mode`);
     }
 
-    function isAdminOrIncharge() {
-      if (state.mode === 'admin') return true;
-      const user = state.currentUser;
-      if (!user) return false;
-      if (user.role === 'admin' || user.uid === 'admin_surya11008' || user.isAdmin === true) return true;
-      if (user.appointedRole && (user.appointedRole.toLowerCase().includes('incharge') || user.appointedRole.toLowerCase().includes('leader'))) return true;
+    
+    // =========================================================================
+    // STRICT ROLE & PERMISSION ENGINE
+    // =========================================================================
+    function isSuperAdmin() {
+      const u = state.currentUser;
+      if (!u) return false;
+      const uid = String(u.uid || u.userId || '').toLowerCase().trim();
+      const email = String(u.email || '').toLowerCase().trim();
+      const role = String(u.role || '').toUpperCase().trim();
+      return uid === 'admin_surya11008' || uid === 'surya11008' || uid === 'admin' ||
+             email === 'surya11008@sni.org.in' || email === 'admin@sni.org.in' ||
+             role === 'ADMIN' || u.isAdmin === true;
+    }
 
-      const uEmail = (user.email || '').toLowerCase().trim();
-      const uName = (user.displayName || user.name || '').toLowerCase().trim();
-      const uUid = user.uid;
+    function isGroupOrUnitIncharge() {
+      if (isSuperAdmin()) return true;
+      const u = state.currentUser;
+      if (!u) return false;
+      const uid = u.uid || u.userId;
+      const uName = (u.displayName || u.name || '').toLowerCase().trim();
+      const uEmail = (u.email || '').toLowerCase().trim();
 
-      const regUser = (state.registeredUsers || []).find(u => u.uid === uUid || (uEmail && u.email && u.email.toLowerCase() === uEmail));
-      if (regUser && regUser.appointedRole && (regUser.appointedRole.toLowerCase().includes('incharge') || regUser.appointedRole.toLowerCase().includes('leader'))) return true;
+      const reg = (state.registeredUsers || []).find(r => r.uid === uid || (uEmail && r.email && r.email.toLowerCase() === uEmail));
+      if (reg && (reg.appointedRole === 'Group Incharge' || reg.appointedRole === 'Unit Incharge')) return true;
 
-      const myShepherds = (state.shepherds || []).filter(sh => 
-        sh.userId === uUid || 
+      const myShepherds = (state.shepherds || []).filter(sh =>
+        sh.userId === uid ||
         (uEmail && sh.email && sh.email.toLowerCase() === uEmail) ||
         (uName && sh.name && sh.name.toLowerCase() === uName)
       );
       const myShepherdIds = new Set(myShepherds.map(s => s.id));
 
-      const isGroupIncharge = (state.groups || []).some(g => 
-        g.inchargeUserId === uUid || 
-        (g.inchargeShepherdId && myShepherdIds.has(g.inchargeShepherdId)) ||
-        (uName && g.inchargeName && g.inchargeName.toLowerCase() === uName)
-      );
-      if (isGroupIncharge) return true;
+      const isGrp = (state.groups || []).some(g => g.inchargeUserId === uid || (g.inchargeShepherdId && myShepherdIds.has(g.inchargeShepherdId)));
+      if (isGrp) return true;
 
-      const isUnitIncharge = (state.units || []).some(u => 
-        u.inchargeUserId === uUid || 
-        (u.inchargeShepherdId && myShepherdIds.has(u.inchargeShepherdId)) ||
-        (uName && u.inchargeName && u.inchargeName.toLowerCase() === uName)
-      );
-      if (isUnitIncharge) return true;
+      const isUnt = (state.units || []).some(u => u.inchargeUserId === uid || (u.inchargeShepherdId && myShepherdIds.has(u.inchargeShepherdId)));
+      if (isUnt) return true;
 
       return false;
     }
 
-    function applyModeUI() {
-      const hasFullAccess = isAdminOrIncharge();
+    function canManageContent() {
+      if (isSuperAdmin()) return true;
+      if (state.inchargeEditPermission && isGroupOrUnitIncharge()) return true;
+      return false;
+    }
+
+    function isAdminOrIncharge() {
+      return canManageContent();
+    }
+
+        function applyModeUI() {
+      const isAdm = isSuperAdmin();
+      const hasFullAccess = canManageContent();
+
       document.body.classList.toggle('editor-mode', !hasFullAccess);
+      document.body.classList.toggle('not-super-admin', !isAdm);
+
+      // Mode switcher is only visible to super admin
+      const modeSwitcher = document.getElementById('mode-switcher-container');
+      if (modeSwitcher) {
+        modeSwitcher.style.display = isAdm ? 'block' : 'none';
+      }
+
+      // Admin panel nav button
+      const adminNavBtn = document.getElementById('nav-admin-panel-btn');
+      if (adminNavBtn) {
+        adminNavBtn.style.display = isAdm ? 'flex' : 'none';
+      }
+
+      // History nav button - visible only to admin
+      const histNavBtn = document.querySelector('[data-nav="history"]');
+      if (histNavBtn) {
+        histNavBtn.style.display = isAdm ? 'flex' : 'none';
+      }
+
       const btnAdmin = document.getElementById('btn-mode-admin');
       const btnEditor = document.getElementById('btn-mode-editor');
       if (btnAdmin && btnEditor) {
@@ -2857,6 +2918,243 @@ function escapeHTML(str) {
     // -------------------------------------------------------------------------
     // VIEW 6: SUBJECTS, GROUPS, UNITS & ROLES DIRECTORY
     // -------------------------------------------------------------------------
+    
+    // =========================================================================
+    // ADMIN PANEL & PERMISSIONS CONTROL (ADMIN ONLY)
+    // =========================================================================
+    function toggleInchargeEditPermission() {
+      if (!isSuperAdmin()) {
+        showToast('Only Super Admin can change permissions', 'error');
+        return;
+      }
+      state.inchargeEditPermission = !state.inchargeEditPermission;
+      saveState();
+      recordHistory('Edit', 'System', 'Incharge Permissions', 'Incharges edit permission ' + (state.inchargeEditPermission ? 'ENABLED' : 'DISABLED'));
+      renderAdminPanelView();
+      showToast('Incharge edit permission ' + (state.inchargeEditPermission ? 'Enabled' : 'Disabled'));
+    }
+
+    function changeMemberRole(userUid, newRole) {
+      if (!isSuperAdmin()) {
+        showToast('Only Super Admin can change member roles', 'error');
+        return;
+      }
+      const user = (state.registeredUsers || []).find(u => u.uid === userUid);
+      if (!user) return;
+      const oldRole = user.role || 'MEM';
+      user.role = newRole;
+
+      // Also sync to Firestore users collection
+      try {
+        if (firebaseDb) {
+          firebaseDb.collection('users').doc(userUid).set({ role: newRole, updatedAt: new Date().toISOString() }, { merge: true });
+        }
+      } catch(e) {}
+
+      saveState();
+      recordHistory('Edit', 'Role', user.name || userUid, 'Role changed from ' + oldRole + ' to ' + newRole);
+      renderAdminPanelView();
+      showToast('Updated role of ' + (user.name || userUid) + ' to ' + newRole);
+    }
+
+    function removeInchargeStatus(userUid) {
+      if (!isSuperAdmin()) {
+        showToast('Only Super Admin can remove incharge', 'error');
+        return;
+      }
+      const user = (state.registeredUsers || []).find(u => u.uid === userUid);
+      if (!user) return;
+
+      const oldAppointed = user.appointedRole;
+      const oldGrpId = user.appointedGroupId;
+      const oldUntId = user.appointedUnitId;
+
+      // Remove from groups
+      (state.groups || []).forEach(g => {
+        if (g.inchargeUserId === userUid || (oldGrpId && g.id === oldGrpId)) {
+          g.inchargeUserId = '';
+          g.inchargeShepherdId = '';
+          g.inchargeName = '';
+        }
+      });
+
+      // Remove from units
+      (state.units || []).forEach(u => {
+        if (u.inchargeUserId === userUid || (oldUntId && u.id === oldUntId)) {
+          u.inchargeUserId = '';
+          u.inchargeShepherdId = '';
+          u.inchargeName = '';
+        }
+      });
+
+      user.appointedRole = '';
+      user.appointedGroupId = '';
+      user.appointedUnitId = '';
+
+      saveState();
+      recordHistory('Delete', 'Incharge', user.name || userUid, 'Removed from incharge status (' + oldAppointed + ')');
+      renderAdminPanelView();
+      showToast('Incharge status removed for ' + (user.name || userUid));
+    }
+
+    function renderAdminPanelView() {
+      if (!isSuperAdmin()) {
+        state.activeView = 'pages';
+        renderPagesView();
+        showToast('Access restricted to Super Admin only', 'error');
+        return;
+      }
+
+      document.getElementById('breadcrumb').textContent = 'System Administration';
+      document.getElementById('view-title').textContent = 'Admin Panel & Permissions';
+
+      const users = state.registeredUsers || [];
+      const roles = state.roles || [];
+      const inchargeAllowed = !!state.inchargeEditPermission;
+
+      const htmlContent = `
+        <div class="space-y-6">
+
+          <!-- 1. PERMISSIONS TOGGLE CARD -->
+          <div class="bg-gradient-to-r from-slate-900 to-indigo-950 rounded-2xl p-6 text-white shadow-md border border-slate-800">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold mb-2">
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Admin Control Center
+                </div>
+                <h3 class="text-xl font-extrabold text-white">Incharge Edit Permissions</h3>
+                <p class="text-xs text-slate-300 mt-1 max-w-xl">
+                  By default, all workspace management (groups, units, subjects) is restricted strictly to Super Admin.
+                  Toggle below if you want appointed Group & Unit Incharges to have temporary editing permissions.
+                </p>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <button onclick="toggleInchargeEditPermission()" class="px-5 py-3 rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition ${inchargeAllowed ? 'bg-emerald-500 hover:bg-emerald-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
+                  <i data-lucide="${inchargeAllowed ? 'check-circle-2' : 'lock'}" class="w-4 h-4"></i>
+                  <span>Incharge Edit: ${inchargeAllowed ? 'ENABLED (Allowed)' : 'LOCKED (Admin Only)'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. MEMBER ROLES & INCHARGE ASSIGNMENT -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h4 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="users" class="w-4 h-4 text-brand-600"></i>
+                  <span>Registered Members Management (${users.length})</span>
+                </h4>
+                <p class="text-xs text-slate-500">Assign official SNI roles (12 levels) or appoint/remove as Group & Unit Incharges.</p>
+              </div>
+            </div>
+
+            ${users.length === 0 ? `
+              <div class="p-8 text-center text-slate-400 text-xs">No registered members yet. Members will appear here after signing in.</div>
+            ` : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-slate-400 uppercase tracking-wider font-semibold">
+                      <th class="py-3 px-3">Member</th>
+                      <th class="py-3 px-3">SNI Role (12 Levels)</th>
+                      <th class="py-3 px-3">Incharge Status</th>
+                      <th class="py-3 px-3 text-right">Incharge Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${users.map(u => {
+                      const curRole = u.role || 'MEM';
+                      const isAdm = String(u.uid).toLowerCase() === 'surya11008' || curRole === 'ADMIN';
+                      const grp = findGroup(u.appointedGroupId);
+                      const unt = findUnit(u.appointedUnitId);
+
+                      return `
+                        <tr class="hover:bg-slate-50 transition">
+                          <td class="py-3 px-3">
+                            <div class="flex items-center gap-2.5">
+                              <div class="w-8 h-8 rounded-full bg-brand-100 text-brand-700 font-bold flex items-center justify-center shrink-0">
+                                ${escapeHTML((u.name || u.uid || 'M').charAt(0).toUpperCase())}
+                              </div>
+                              <div>
+                                <div class="font-bold text-slate-900">${escapeHTML(u.name || u.uid)}</div>
+                                <div class="text-[11px] text-slate-400 font-mono">${escapeHTML(u.uid)} ${u.email ? '• ' + escapeHTML(u.email) : ''}</div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td class="py-3 px-3">
+                            ${isAdm ? `
+                              <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                                👑 Super Admin
+                              </span>
+                            ` : `
+                              <select onchange="changeMemberRole('${u.uid}', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white text-slate-800 focus:ring-2 focus:ring-brand-500 outline-none">
+                                ${roles.map(r => `
+                                  <option value="${r.code}" ${curRole === r.code ? 'selected' : ''}>${escapeHTML(r.name)}</option>
+                                `).join('')}
+                              </select>
+                            `}
+                          </td>
+
+                          <td class="py-3 px-3">
+                            ${u.appointedRole ? `
+                              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                ${escapeHTML(u.appointedRole)} ${grp ? '• ' + escapeHTML(grp.name) : ''} ${unt ? '• ' + escapeHTML(unt.name) : ''}
+                              </span>
+                            ` : `
+                              <span class="text-slate-400 text-xs">Standard Member</span>
+                            `}
+                          </td>
+
+                          <td class="py-3 px-3 text-right">
+                            <div class="flex items-center justify-end gap-1.5">
+                              <button onclick="openAppointGroupInchargeModal('${u.uid}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-brand-600 text-white text-[11px] font-semibold transition" title="Appoint Group Incharge">
+                                + Group Inc
+                              </button>
+                              <button onclick="openAppointUnitInchargeModal('${u.uid}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition" title="Appoint Unit Incharge">
+                                + Unit Inc
+                              </button>
+                              ${u.appointedRole ? `
+                                <button onclick="removeInchargeStatus('${u.uid}')" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition" title="Remove Incharge Status">
+                                  <i data-lucide="user-x" class="w-3.5 h-3.5"></i>
+                                </button>
+                              ` : ''}
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+
+          <!-- 3. QUICK STATS -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div class="text-xs text-slate-400 font-bold uppercase">Total Pastoral Groups</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${(state.groups || []).length}</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div class="text-xs text-slate-400 font-bold uppercase">Total Care Units</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${(state.units || []).length}</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div class="text-xs text-slate-400 font-bold uppercase">Total Members (Sheep)</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${(state.sheep || []).length}</div>
+            </div>
+          </div>
+
+        </div>
+      `;
+
+      document.getElementById('main-content').innerHTML = htmlContent;
+      if (window.lucide) lucide.createIcons();
+    }
+
     function renderDirectoryView() {
       const activePage = getActivePage();
       const pageId = activePage?.id;
