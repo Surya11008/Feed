@@ -121,6 +121,12 @@
           <span>Subjects, Groups & Roles</span>
         </button>
 
+        <button onclick="navigate('history')" data-nav="history" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="history" class="w-4 h-4"></i>
+          <span>Modification History</span>
+          <span id="nav-history-count" class="ml-auto text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">0</span>
+        </button>
+
         <!-- Quick Page Selector in Sidebar -->
         <div class="pt-4 pb-1 px-3 flex items-center justify-between">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pages (Isolated)</span>
@@ -293,7 +299,8 @@
         sheep: [],
         categories: [],
         pages,
-        tasks: []
+        tasks: [],
+        history: []
       };
     }
 
@@ -318,6 +325,7 @@
             parsed.units = parsed.units || [];
             parsed.categories = parsed.categories || [];
             parsed.tasks = parsed.tasks || [];
+            parsed.history = parsed.history || [];
             parsed.registeredUsers = parsed.registeredUsers || [];
             parsed.currentUser = parsed.currentUser || null;
             return parsed;
@@ -341,6 +349,40 @@
 
     function getGroupUnits(groupId) {
       return (state.units || []).filter(u => u.groupId === groupId);
+    }
+
+    // =========================================================================
+    // MODIFICATION HISTORY & AUDIT LOGGING (WHO, DATE, TIME)
+    // =========================================================================
+    function recordHistory(action, entityType, entityName, details = '') {
+      if (!Array.isArray(state.history)) state.history = [];
+      const actorName = state.currentUser
+        ? (state.currentUser.displayName || state.currentUser.email || 'Admin')
+        : 'Admin Surya';
+      const actorRole = (state.currentUser?.role === 'admin' || state.currentUser?.uid === 'admin_surya11008')
+        ? 'Admin'
+        : (state.currentUser?.appointedRole || 'Incharge/Leader');
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+
+      const entry = {
+        id: uid('hist'),
+        action, // 'Add' | 'Edit' | 'Delete' | 'Shift' | 'Appoint' | 'Login'
+        entityType, // 'Page' | 'Group' | 'Unit' | 'Member' | 'Shepherd' | 'Task' | 'Category' | 'Subject' | 'Role' | 'System'
+        entityName: String(entityName || 'Item'),
+        details: String(details || ''),
+        performedBy: actorName,
+        performedRole: actorRole,
+        timestamp: now.toISOString(),
+        dateStr,
+        timeStr
+      };
+
+      state.history.unshift(entry);
+      if (state.history.length > 500) state.history = state.history.slice(0, 500);
+      updateSidebarCounters();
     }
 
     // =========================================================================
@@ -401,6 +443,65 @@
         });
     }
 
+    function loginWithAdminCredentials(inputId, inputPwd) {
+      const adminId = (inputId || document.getElementById('inp-admin-id')?.value || '').trim();
+      const adminPwd = (inputPwd || document.getElementById('inp-admin-pwd')?.value || '');
+
+      if (adminId === 'surya11008' && adminPwd === 'Suri742766.') {
+        state.currentUser = {
+          uid: 'admin_surya11008',
+          displayName: 'Administrator Surya',
+          email: 'surya11008@feed.sni.org.in',
+          photoURL: 'https://www.gravatar.com/avatar/?d=mp',
+          role: 'admin',
+          isAdmin: true,
+          appointedRole: 'Super Admin & Incharge Overseer'
+        };
+        state.mode = 'admin';
+        ensureUserRegistered(state.currentUser);
+        recordHistory('Login', 'System', 'Admin Session', 'Logged in as Administrator via Admin ID (surya11008)');
+        saveState();
+        closeModal();
+        renderCurrentView();
+        handleIncomingInvites();
+        showToast('Welcome Administrator Surya! Full Admin & Incharge access granted.');
+      } else {
+        showToast('Invalid Admin ID or Password. (Note: Dot . at end is part of Password)', 'error');
+      }
+    }
+
+    function openAdminLoginModal() {
+      openModal(
+        'Administrator Login',
+        `
+          <div class="space-y-4">
+            <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-1">
+              <div class="font-bold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="shield-alert" class="w-4 h-4 text-brand-600"></i> Authorized Admin Access
+              </div>
+              <p>Enter the master administrator ID and password to gain full access to all groups, units, pages, and audit logs.</p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Admin ID <span class="text-rose-500">*</span></label>
+              <input id="inp-admin-id" type="text" placeholder="surya11008" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Password <span class="text-rose-500">*</span></label>
+              <input id="inp-admin-pwd" type="password" placeholder="••••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+              <p class="text-[11px] text-slate-400 mt-1">Note: Dot (.) at the end is part of the password.</p>
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="loginWithAdminCredentials()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 transition">
+            <i data-lucide="key" class="w-3.5 h-3.5"></i> Login as Admin
+          </button>
+        `
+      );
+      if (window.lucide) lucide.createIcons();
+    }
+
     function loginAsGuestAdmin() {
       state.currentUser = {
         uid: 'dev_admin_' + Date.now().toString(36),
@@ -410,6 +511,7 @@
         isLocalBypass: true
       };
       ensureUserRegistered(state.currentUser);
+      recordHistory('Login', 'System', 'Guest Admin Session', 'Logged in via guest development admin bypass');
       saveState();
       closeModal();
       renderCurrentView();
@@ -453,13 +555,16 @@
 
       if (topSlot) {
         if (user) {
+          const roleBadge = user.role === 'admin' || user.uid === 'admin_surya11008'
+            ? 'Super Admin'
+            : (user.appointedRole || 'Registered Member');
           topSlot.innerHTML = `
             <div class="flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1.5 shadow-2xs">
               <img src="${escapeHTML(user.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-6 h-6 rounded-full object-cover border border-slate-200" alt="avatar" />
               <div class="hidden md:block text-left text-xs leading-tight">
                 <div class="font-bold text-slate-800 truncate max-w-[120px]">${escapeHTML(user.displayName)}</div>
-                <div class="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Registered
+                <div class="text-[10px] text-brand-600 font-semibold flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-brand-500"></span> ${escapeHTML(roleBadge)}
                 </div>
               </div>
               <button onclick="logoutGoogle()" title="Sign Out" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition ml-1">
@@ -469,23 +574,32 @@
           `;
         } else {
           topSlot.innerHTML = `
-            <button onclick="loginWithGoogle()" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition">
-              <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
-              <span>Sign In</span>
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button onclick="openAdminLoginModal()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="key" class="w-3.5 h-3.5 text-slate-500"></i>
+                <span class="hidden sm:inline">Admin</span>
+              </button>
+              <button onclick="loginWithGoogle()" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition">
+                <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                <span>Sign In</span>
+              </button>
+            </div>
           `;
         }
       }
 
       if (sideSlot) {
         if (user) {
+          const roleBadge = user.role === 'admin' || user.uid === 'admin_surya11008'
+            ? 'Super Admin'
+            : (user.appointedRole || 'Registered Member');
           sideSlot.innerHTML = `
             <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/70">
               <div class="flex items-center gap-2.5 min-w-0">
                 <img src="${escapeHTML(user.photoURL || 'https://www.gravatar.com/avatar/?d=mp')}" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" alt="avatar" />
                 <div class="min-w-0">
                   <div class="text-xs font-bold text-slate-900 truncate">${escapeHTML(user.displayName)}</div>
-                  <div class="text-[10px] text-slate-500 truncate">${escapeHTML(user.email || 'Registered Member')}</div>
+                  <div class="text-[10px] text-brand-600 font-medium truncate">${escapeHTML(roleBadge)}</div>
                 </div>
               </div>
               <button onclick="logoutGoogle()" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition shrink-0" title="Sign Out">
@@ -496,7 +610,10 @@
         } else {
           sideSlot.innerHTML = `
             <div class="space-y-1.5">
-              <button onclick="loginWithGoogle()" class="w-full py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition">
+              <button onclick="openAdminLoginModal()" class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition">
+                <i data-lucide="key" class="w-3.5 h-3.5"></i> Admin ID Login
+              </button>
+              <button onclick="loginWithGoogle()" class="w-full py-1.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition">
                 <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign in with Google
               </button>
               <button onclick="loginAsGuestAdmin()" class="w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium flex items-center justify-center gap-1 transition">
@@ -545,13 +662,36 @@
 
           <div class="space-y-2">
             <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Feed Pastoral Care</h2>
-            <p class="text-sm text-slate-500">This site is strictly for registered members and appointed shepherds. Please sign in with Google to continue.</p>
+            <p class="text-sm text-slate-500">Authorized access for church administrator, appointed group/unit incharges, and registered members.</p>
           </div>
 
           ${inviteNotice}
 
+          <!-- Admin Login Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 text-left">
+            <div class="flex items-center gap-2 pb-2 border-b border-slate-100">
+              <i data-lucide="key" class="w-4 h-4 text-brand-600"></i>
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Administrator Login</span>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Admin ID</label>
+              <input id="inp-gate-admin-id" type="text" placeholder="surya11008" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+              <input id="inp-gate-admin-pwd" type="password" placeholder="••••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+              <p class="text-[11px] text-slate-400 mt-1">Note: Dot (.) at the end is part of the password.</p>
+            </div>
+            <button onclick="loginWithAdminCredentials(document.getElementById('inp-gate-admin-id').value, document.getElementById('inp-gate-admin-pwd').value)" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-brand-600 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>Login with Admin Credentials</span>
+            </button>
+          </div>
+
+          <!-- Google Sign In Card -->
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3.5">
-            <button onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-3 shadow-md hover:shadow-lg transition">
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Registered Members & Shepherds</div>
+            <button onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-bold flex items-center justify-center gap-3 shadow-2xs transition">
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
                 <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
@@ -561,16 +701,20 @@
               <span>Sign In with Google</span>
             </button>
 
-            <div class="relative py-2 flex items-center justify-center">
-              <div class="border-t border-slate-200 w-full"></div>
-              <span class="bg-white px-3 text-[11px] uppercase tracking-wider text-slate-400 font-bold absolute">OR</span>
-            </div>
-
-            <button onclick="loginAsGuestAdmin()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition">
+            <button onclick="loginAsGuestAdmin()" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium flex items-center justify-center gap-1.5 transition">
               <i data-lucide="user-check" class="w-3.5 h-3.5 text-slate-500"></i>
-              <span>Continue as Guest / Local Dev Admin</span>
+              <span>Local Dev / Quick Demo Bypass</span>
             </button>
           </div>
+
+          <div class="text-xs text-slate-400 flex items-center justify-center gap-2">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span>Encrypted Pastoral Directory & Management</span>
+          </div>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
 
           <div class="text-xs text-slate-400 flex items-center justify-center gap-2">
             <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>
@@ -742,13 +886,51 @@
       showToast(`Switched to ${mode === 'admin' ? 'Admin' : 'Editor'} mode`);
     }
 
+    function isAdminOrIncharge() {
+      if (state.mode === 'admin') return true;
+      const user = state.currentUser;
+      if (!user) return false;
+      if (user.role === 'admin' || user.uid === 'admin_surya11008' || user.isAdmin === true) return true;
+      if (user.appointedRole && (user.appointedRole.toLowerCase().includes('incharge') || user.appointedRole.toLowerCase().includes('leader'))) return true;
+
+      const uEmail = (user.email || '').toLowerCase().trim();
+      const uName = (user.displayName || user.name || '').toLowerCase().trim();
+      const uUid = user.uid;
+
+      const regUser = (state.registeredUsers || []).find(u => u.uid === uUid || (uEmail && u.email && u.email.toLowerCase() === uEmail));
+      if (regUser && regUser.appointedRole && (regUser.appointedRole.toLowerCase().includes('incharge') || regUser.appointedRole.toLowerCase().includes('leader'))) return true;
+
+      const myShepherds = (state.shepherds || []).filter(sh => 
+        sh.userId === uUid || 
+        (uEmail && sh.email && sh.email.toLowerCase() === uEmail) ||
+        (uName && sh.name && sh.name.toLowerCase() === uName)
+      );
+      const myShepherdIds = new Set(myShepherds.map(s => s.id));
+
+      const isGroupIncharge = (state.groups || []).some(g => 
+        g.inchargeUserId === uUid || 
+        (g.inchargeShepherdId && myShepherdIds.has(g.inchargeShepherdId)) ||
+        (uName && g.inchargeName && g.inchargeName.toLowerCase() === uName)
+      );
+      if (isGroupIncharge) return true;
+
+      const isUnitIncharge = (state.units || []).some(u => 
+        u.inchargeUserId === uUid || 
+        (u.inchargeShepherdId && myShepherdIds.has(u.inchargeShepherdId)) ||
+        (uName && u.inchargeName && u.inchargeName.toLowerCase() === uName)
+      );
+      if (isUnitIncharge) return true;
+
+      return false;
+    }
+
     function applyModeUI() {
-      const isAdmin = state.mode === 'admin';
-      document.body.classList.toggle('editor-mode', !isAdmin);
+      const hasFullAccess = isAdminOrIncharge();
+      document.body.classList.toggle('editor-mode', !hasFullAccess);
       const btnAdmin = document.getElementById('btn-mode-admin');
       const btnEditor = document.getElementById('btn-mode-editor');
       if (btnAdmin && btnEditor) {
-        if (isAdmin) {
+        if (state.mode === 'admin') {
           btnAdmin.className = 'py-2 px-3 rounded-lg bg-white text-brand-700 shadow-2xs transition flex items-center justify-center gap-1.5';
           btnEditor.className = 'py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5';
         } else {
@@ -796,9 +978,11 @@
       const shEl = document.getElementById('nav-shepherd-count');
       const spEl = document.getElementById('nav-sheep-count');
       const remEl = document.getElementById('nav-reminder-count');
+      const histEl = document.getElementById('nav-history-count');
       if (shEl) shEl.textContent = pageId ? getPageShepherds(pageId).length : state.shepherds.length;
       if (spEl) spEl.textContent = pageId ? getPageSheep(pageId).length : state.sheep.length;
       if (remEl) remEl.textContent = state.tasks.filter(t => (!pageId || t.pageId === pageId) && t.reminder && t.reminder.enabled).length;
+      if (histEl) histEl.textContent = Array.isArray(state.history) ? state.history.length : 0;
     }
 
     function updateNavHighlight() {
@@ -877,6 +1061,7 @@
       else if (view === 'sheep-progress') renderSheepProgressView();
       else if (view === 'reminders') renderRemindersView();
       else if (view === 'directory') renderDirectoryView();
+      else if (view === 'history') renderHistoryView();
 
       if (window.lucide) lucide.createIcons();
     }
@@ -988,7 +1173,7 @@
     // VIEW 1: PAGE WORKSPACE (ISOLATED MEMBERS, SHEPHERDS, PROJECTS & TASKS)
     // -------------------------------------------------------------------------
     function renderPagesView() {
-      const isAdmin = state.mode === 'admin';
+      const isAdmin = isAdminOrIncharge();
       const container = document.getElementById('main-content');
 
       if (state.pages.length === 0) {
@@ -2264,6 +2449,220 @@
       `;
     }
 
+    // -------------------------------------------------------------------------
+    // VIEW 7: MODIFICATION HISTORY & AUDIT LOG (WHO, DATE, TIME)
+    // -------------------------------------------------------------------------
+    let historyFilterAction = 'all';
+    let historyFilterType = 'all';
+    let historySearchQuery = '';
+
+    function setHistoryActionFilter(action) {
+      historyFilterAction = action;
+      renderHistoryView();
+    }
+
+    function setHistoryTypeFilter(type) {
+      historyFilterType = type;
+      renderHistoryView();
+    }
+
+    function setHistorySearch(query) {
+      historySearchQuery = (query || '').toLowerCase().trim();
+      renderHistoryView();
+    }
+
+    function renderHistoryView() {
+      document.getElementById('breadcrumb').textContent = 'Audit & Security / Activity Logs';
+      document.getElementById('view-title').textContent = 'Modification History';
+
+      const allHistory = Array.isArray(state.history) ? state.history : [];
+      const totalCount = allHistory.length;
+      const addCount = allHistory.filter(h => h.action === 'Add').length;
+      const editCount = allHistory.filter(h => h.action === 'Edit').length;
+      const deleteCount = allHistory.filter(h => h.action === 'Delete').length;
+      const shiftCount = allHistory.filter(h => h.action === 'Shift' || h.action === 'Appoint').length;
+
+      let filtered = allHistory;
+      if (historyFilterAction !== 'all') {
+        filtered = filtered.filter(h => h.action === historyFilterAction);
+      }
+      if (historyFilterType !== 'all') {
+        filtered = filtered.filter(h => h.entityType === historyFilterType);
+      }
+      if (historySearchQuery) {
+        filtered = filtered.filter(h =>
+          (h.performedBy && h.performedBy.toLowerCase().includes(historySearchQuery)) ||
+          (h.entityName && h.entityName.toLowerCase().includes(historySearchQuery)) ||
+          (h.details && h.details.toLowerCase().includes(historySearchQuery)) ||
+          (h.dateStr && h.dateStr.toLowerCase().includes(historySearchQuery)) ||
+          (h.timeStr && h.timeStr.toLowerCase().includes(historySearchQuery)) ||
+          (h.action && h.action.toLowerCase().includes(historySearchQuery)) ||
+          (h.entityType && h.entityType.toLowerCase().includes(historySearchQuery))
+        );
+      }
+
+      const getActionBadge = (action) => {
+        switch (action) {
+          case 'Add':
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60"><i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Added</span>`;
+          case 'Edit':
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/60"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edited</span>`;
+          case 'Delete':
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200/60"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Removed</span>`;
+          case 'Shift':
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200/60"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Shifted</span>`;
+          case 'Appoint':
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/60"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Appointed</span>`;
+          default:
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200"><i data-lucide="info" class="w-3.5 h-3.5"></i> ${escapeHTML(action)}</span>`;
+        }
+      };
+
+      const entityTypes = ['All', 'Page', 'Group', 'Unit', 'Member', 'Shepherd', 'Task', 'Category', 'Subject', 'Role', 'System'];
+
+      document.getElementById('main-content').innerHTML = `
+        <div class="space-y-6">
+          <!-- Top Info Card & Metrics -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="history" class="w-5 h-5 text-brand-600"></i> Modification Audit History
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Records WHO modified, exact DATE, and TIME for every Add, Edit, Delete, Shift, and Incharge appointment.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="exportHistoryLogs()" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Export
+                </button>
+                <button onclick="confirmClearHistory()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear History
+                </button>
+              </div>
+            </div>
+
+            <!-- Metric Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">
+              <div onclick="setHistoryActionFilter('all')" class="cursor-pointer p-3.5 rounded-xl border ${historyFilterAction === 'all' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'} transition">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">Total Logs</div>
+                <div class="text-xl font-bold text-slate-900 mt-1">${totalCount}</div>
+              </div>
+              <div onclick="setHistoryActionFilter('Add')" class="cursor-pointer p-3.5 rounded-xl border ${historyFilterAction === 'Add' ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'} transition">
+                <div class="text-[11px] font-semibold text-emerald-600 uppercase">Additions</div>
+                <div class="text-xl font-bold text-emerald-700 mt-1">${addCount}</div>
+              </div>
+              <div onclick="setHistoryActionFilter('Edit')" class="cursor-pointer p-3.5 rounded-xl border ${historyFilterAction === 'Edit' ? 'border-amber-500 bg-amber-50/50' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'} transition">
+                <div class="text-[11px] font-semibold text-amber-600 uppercase">Edits</div>
+                <div class="text-xl font-bold text-amber-700 mt-1">${editCount}</div>
+              </div>
+              <div onclick="setHistoryActionFilter('Delete')" class="cursor-pointer p-3.5 rounded-xl border ${historyFilterAction === 'Delete' ? 'border-rose-500 bg-rose-50/50' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'} transition">
+                <div class="text-[11px] font-semibold text-rose-600 uppercase">Deletions</div>
+                <div class="text-xl font-bold text-rose-700 mt-1">${deleteCount}</div>
+              </div>
+              <div onclick="setHistoryActionFilter('Shift')" class="cursor-pointer p-3.5 rounded-xl border ${historyFilterAction === 'Shift' || historyFilterAction === 'Appoint' ? 'border-blue-500 bg-blue-50/50' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'} transition">
+                <div class="text-[11px] font-semibold text-blue-600 uppercase">Shifts & Appoints</div>
+                <div class="text-xl font-bold text-blue-700 mt-1">${shiftCount}</div>
+              </div>
+            </div>
+
+            <!-- Filter Controls -->
+            <div class="flex flex-col sm:flex-row gap-3 pt-2 border-t border-slate-100">
+              <div class="flex-1 relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                <input type="text" placeholder="Search by name, action, author, or details..." value="${escapeHTML(historySearchQuery)}" oninput="setHistorySearch(this.value)" class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-brand-500 outline-none" />
+              </div>
+              <div class="flex items-center gap-2">
+                <select onchange="setHistoryTypeFilter(this.value)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-brand-500 outline-none">
+                  ${entityTypes.map(t => `<option value="${t === 'All' ? 'all' : t}" ${historyFilterType === (t === 'All' ? 'all' : t) ? 'selected' : ''}>${t === 'All' ? 'All Entities' : t}</option>`).join('')}
+                </select>
+                ${(historyFilterAction !== 'all' || historyFilterType !== 'all' || historySearchQuery) ? `
+                  <button onclick="historyFilterAction='all';historyFilterType='all';historySearchQuery='';renderHistoryView();" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">Reset</button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+
+          <!-- History Records Table / Cards -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            ${filtered.length === 0 ? `
+              <div class="p-12 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                  <i data-lucide="file-clock" class="w-6 h-6"></i>
+                </div>
+                <h4 class="text-sm font-bold text-slate-700">No modification logs found</h4>
+                <p class="text-xs text-slate-400 mt-1">Changes made to pages, groups, units, members, shepherds, or tasks will automatically appear here.</p>
+              </div>
+            ` : `
+              <div class="divide-y divide-slate-100">
+                ${filtered.map(item => `
+                  <div class="p-4 sm:p-5 hover:bg-slate-50/70 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-start gap-3.5 min-w-0">
+                      <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200">
+                        ${(item.performedBy || 'A')[0].toUpperCase()}
+                      </div>
+                      <div class="min-w-0 space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-bold text-sm text-slate-900">${escapeHTML(item.performedBy || 'User')}</span>
+                          <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                            ${escapeHTML(item.performedRole || 'Member')}
+                          </span>
+                          ${getActionBadge(item.action)}
+                          <span class="text-xs font-bold text-slate-700 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/60">
+                            ${escapeHTML(item.entityType)}: ${escapeHTML(item.entityName)}
+                          </span>
+                        </div>
+                        <p class="text-xs text-slate-600 leading-relaxed">${escapeHTML(item.details)}</p>
+                      </div>
+                    </div>
+                    <div class="sm:text-right shrink-0 flex sm:flex-col items-center sm:items-end justify-between text-xs text-slate-500 pl-12 sm:pl-0">
+                      <div class="font-semibold text-slate-700 flex items-center gap-1.5">
+                        <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHTML(item.dateStr || '')}
+                      </div>
+                      <div class="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                        <i data-lucide="clock" class="w-3 h-3 text-slate-400"></i> ${escapeHTML(item.timeStr || '')}
+                      </div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function confirmClearHistory() {
+      openModal(
+        'Clear Modification History?',
+        `<p class="text-sm text-slate-600">Are you sure you want to clear all modification logs? This will reset the audit history log.</p>`,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="executeClearHistory()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Clear History</button>
+        `
+      );
+    }
+
+    function executeClearHistory() {
+      state.history = [];
+      saveState();
+      closeModal();
+      renderHistoryView();
+      updateSidebarCounters();
+      showToast('Modification history cleared');
+    }
+
+    function exportHistoryLogs() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state.history || [], null, 2));
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.setAttribute("href", dataStr);
+      downloadAnchor.setAttribute("download", `feed_modification_history_${Date.now()}.json`);
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
+      showToast('Exported history logs as JSON');
+    }
+
     // =========================================================================
     // 5. SUBTASK & QUICK ACTIVITY INTERACTIONS
     // =========================================================================
@@ -2289,6 +2688,7 @@
       const task = state.tasks.find(t => t.id === taskId);
       if (!task) return;
       task.completed = !task.completed;
+      recordHistory('Edit', 'Task', task.title, `Marked task "${task.title}" as ${task.completed ? 'completed' : 'pending'}`);
       saveState();
       renderCurrentView();
     }
@@ -2472,7 +2872,11 @@
 
       if (pageId) {
         const p = state.pages.find(x => x.id === pageId);
-        if (p) { p.title = title; p.description = description; }
+        if (p) {
+          p.title = title;
+          p.description = description;
+          recordHistory('Edit', 'Page', title, `Updated page "${title}" details`);
+        }
       } else {
         const newId = uid('page');
         state.pages.push({
@@ -2482,6 +2886,7 @@
           projects: [{ id: uid('proj'), title: `${title} General Care`, description: 'Default project', fromDate: '', toDate: '' }]
         });
         state.activePageId = newId;
+        recordHistory('Add', 'Page', title, `Created new page "${title}" with default project`);
       }
       saveState();
       closeModal();
@@ -2491,11 +2896,14 @@
 
     function deletePage(pageId) {
       if (state.pages.length <= 1) return showToast('At least one page must remain', 'error');
+      const p = state.pages.find(x => x.id === pageId);
+      const pageTitle = p ? p.title : pageId;
       state.pages = state.pages.filter(p => p.id !== pageId);
       state.tasks = state.tasks.filter(t => t.pageId !== pageId);
       state.sheep = state.sheep.filter(s => s.pageId !== pageId);
       state.shepherds = state.shepherds.filter(s => s.pageId !== pageId);
       state.activePageId = state.pages[0].id;
+      recordHistory('Delete', 'Page', pageTitle, `Deleted page "${pageTitle}" and associated directory items`);
       saveState();
       renderCurrentView();
       showToast('Page deleted');
@@ -2546,9 +2954,13 @@
 
       if (projectId) {
         const pr = page.projects.find(x => x.id === projectId);
-        if (pr) Object.assign(pr, { title, description, fromDate, toDate });
+        if (pr) {
+          Object.assign(pr, { title, description, fromDate, toDate });
+          recordHistory('Edit', 'Project', title, `Updated project "${title}" in page "${page.title}"`);
+        }
       } else {
         page.projects.push({ id: uid('proj'), title, description, fromDate, toDate });
+        recordHistory('Add', 'Project', title, `Created new project "${title}" in page "${page.title}"`);
       }
       saveState();
       closeModal();
@@ -2559,8 +2971,11 @@
     function deleteProject(pageId, projectId) {
       const page = state.pages.find(p => p.id === pageId);
       if (!page) return;
+      const pr = page.projects.find(x => x.id === projectId);
+      const prTitle = pr ? pr.title : projectId;
       page.projects = page.projects.filter(pr => pr.id !== projectId);
       if (state.activeProjectId === projectId) state.activeProjectId = 'all';
+      recordHistory('Delete', 'Project', prTitle, `Deleted project "${prTitle}" from page "${page.title}"`);
       saveState();
       renderCurrentView();
       showToast('Project deleted');
@@ -2790,6 +3205,7 @@
           shepherdId: assignedShepherdIds[0] || '',
           assignedShepherdIds, groupId, unitId, fromDate, toDate, reminder, assigneeSubtasks
         });
+        recordHistory('Edit', 'Task', title, `Updated ${taskType} task "${title}"`);
       } else {
         state.tasks.unshift({
           id: uid('task'),
@@ -2799,6 +3215,7 @@
           assigneeSubtasks,
           customSubtasks: []
         });
+        recordHistory('Add', 'Task', title, `Created new ${taskType} task "${title}"`);
       }
 
       saveState();
@@ -2808,7 +3225,10 @@
     }
 
     function deleteTask(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      const tTitle = t ? t.title : taskId;
       state.tasks = state.tasks.filter(t => t.id !== taskId);
+      recordHistory('Delete', 'Task', tTitle, `Deleted task "${tTitle}"`);
       saveState();
       renderCurrentView();
       showToast('Task deleted');
@@ -2922,9 +3342,15 @@
 
       if (sheepId) {
         const sp = findSheep(sheepId);
-        if (sp) Object.assign(sp, data);
+        if (sp) {
+          Object.assign(sp, data);
+          const grp = findGroup(groupId);
+          recordHistory('Edit', 'Member', name, `Updated member "${name}" (Group: ${grp ? grp.name : groupId})`);
+        }
       } else {
         state.sheep.push({ id: uid('sp'), ...data });
+        const grp = findGroup(groupId);
+        recordHistory('Add', 'Member', name, `Added new member "${name}" into group "${grp ? grp.name : groupId}"`);
       }
 
       saveState();
@@ -3000,9 +3426,11 @@
         showToast('Please select a group', 'error');
         return;
       }
+      const prevGroup = findGroup(sp.groupId);
       const newGroup = findGroup(newGroupId);
       sp.groupId = newGroupId;
       sp.unitId = ''; // reset unit on shift to new group
+      recordHistory('Shift', 'Member', sp.name, `Shifted member "${sp.name}" from "${prevGroup ? prevGroup.name : 'Unassigned'}" to "${newGroup ? newGroup.name : newGroupId}"`);
       saveState();
       closeModal();
       renderCurrentView();
@@ -3010,6 +3438,8 @@
     }
 
     function deleteSheep(sheepId) {
+      const sp = findSheep(sheepId);
+      const spName = sp ? sp.name : sheepId;
       state.sheep = state.sheep.filter(s => s.id !== sheepId);
       state.tasks.forEach(t => {
         t.assigneeSubtasks = (t.assigneeSubtasks || []).filter(a => !(a.personType === 'sheep' && a.personId === sheepId));
@@ -3017,6 +3447,7 @@
       if (state.activeView === 'member-detail' && state.activeMemberId === sheepId) {
         state.activeView = 'pages';
       }
+      recordHistory('Delete', 'Member', spName, `Removed member "${spName}" from pastoral care`);
       saveState();
       renderCurrentView();
       showToast('Member removed');
@@ -3110,14 +3541,46 @@
       };
       if (shepherdId) {
         const sh = findShepherd(shepherdId);
-        if (sh) Object.assign(sh, data);
+        if (sh) {
+          Object.assign(sh, data);
+          recordHistory('Edit', 'Shepherd', name, `Updated shepherd "${name}" profile`);
+        }
       } else {
         state.shepherds.push({ id: uid('sh'), inviteStatus: 'active', ...data });
+        recordHistory('Add', 'Shepherd', name, `Added new shepherd "${name}"`);
       }
       saveState();
       closeModal();
       renderCurrentView();
       showToast('Shepherd saved');
+    }
+
+    function deleteShepherd(shepherdId) {
+      const sh = findShepherd(shepherdId);
+      const shName = sh ? sh.name : shepherdId;
+      state.shepherds = state.shepherds.filter(s => s.id !== shepherdId);
+      state.tasks.forEach(t => {
+        if (t.shepherdId === shepherdId) t.shepherdId = '';
+        if (Array.isArray(t.assignedShepherdIds)) {
+          t.assignedShepherdIds = t.assignedShepherdIds.filter(id => id !== shepherdId);
+        }
+      });
+      state.groups.forEach(g => {
+        if (g.inchargeShepherdId === shepherdId) g.inchargeShepherdId = '';
+      });
+      state.units.forEach(u => {
+        if (u.inchargeShepherdId === shepherdId) u.inchargeShepherdId = '';
+      });
+      state.sheep.forEach(sp => {
+        if (sp.shepherdId === shepherdId) sp.shepherdId = '';
+      });
+      if (state.activeShepherdRoomId === shepherdId) {
+        state.activeShepherdRoomId = state.shepherds[0]?.id || '';
+      }
+      recordHistory('Delete', 'Shepherd', shName, `Deleted shepherd "${shName}" from directory`);
+      saveState();
+      renderCurrentView();
+      showToast(`Shepherd ${shName} deleted`);
     }
 
     // --- SHEPHERD INVITATION MODAL ---
@@ -3317,6 +3780,8 @@
       };
 
       state.shepherds.push(newSh);
+      const grp = findGroup(groupId);
+      recordHistory('Add', 'Shepherd', name, `Created and invited shepherd "${name}" (Group: ${grp ? grp.name : groupId})`);
       saveState();
       renderCurrentView();
       logAnalyticsEvent('shepherd_invited', { shepherdId: newSh.id, roleId });
@@ -3461,6 +3926,7 @@
       const name = document.getElementById('inp-cat-name').value.trim();
       if (!name) return showToast('Category name is required', 'error');
       state.categories.push({ id: uid('cat'), name, subjects: [] });
+      recordHistory('Add', 'Category', name, `Created new category "${name}"`);
       saveState();
       closeModal();
       renderCurrentView();
@@ -3468,9 +3934,13 @@
     }
 
     function deleteCategory(catId) {
+      const cat = state.categories.find(c => c.id === catId);
+      const catName = cat ? cat.name : catId;
       state.categories = state.categories.filter(c => c.id !== catId);
+      recordHistory('Delete', 'Category', catName, `Deleted category "${catName}" and all its subjects`);
       saveState();
       renderCurrentView();
+      showToast('Category removed');
     }
 
     function openSubjectModal(presetCatId = null, subjectId = null) {
@@ -3515,8 +3985,10 @@
         const oldCat = state.categories.find(c => c.id === oldCatId);
         if (oldCat) oldCat.subjects = oldCat.subjects.filter(s => s.id !== subjectId);
         targetCat.subjects.push({ id: subjectId, name, color });
+        recordHistory('Edit', 'Subject', name, `Updated subject "${name}" in category "${targetCat.name}"`);
       } else {
         targetCat.subjects.push({ id: uid('sub'), name, color });
+        recordHistory('Add', 'Subject', name, `Created new subject "${name}" in category "${targetCat.name}"`);
       }
       saveState();
       closeModal();
@@ -3526,9 +3998,13 @@
 
     function deleteSubject(catId, subjectId) {
       const cat = state.categories.find(c => c.id === catId);
+      const sub = cat ? cat.subjects.find(s => s.id === subjectId) : null;
+      const subName = sub ? sub.name : subjectId;
       if (cat) cat.subjects = cat.subjects.filter(s => s.id !== subjectId);
+      recordHistory('Delete', 'Subject', subName, `Deleted subject "${subName}" from category "${cat ? cat.name : catId}"`);
       saveState();
       renderCurrentView();
+      showToast('Subject removed');
     }
 
     function openUnitModal(unitId = null, presetPageId = null, presetGroupId = null) {
@@ -3581,11 +4057,16 @@
       if (!name) return showToast('Unit name is required', 'error');
       if (!groupId) return showToast('Group is required. Every unit belongs to a group.', 'error');
 
+      const grp = findGroup(groupId);
       if (unitId) {
         const u = findUnit(unitId);
-        if (u) Object.assign(u, { name, groupId, inchargeShepherdId });
+        if (u) {
+          Object.assign(u, { name, groupId, inchargeShepherdId });
+          recordHistory('Edit', 'Unit', name, `Updated unit "${name}" (Group: ${grp ? grp.name : groupId})`);
+        }
       } else {
         state.units.push({ id: uid('unit'), pageId, groupId, name, inchargeShepherdId, description: '' });
+        recordHistory('Add', 'Unit', name, `Created new unit "${name}" under group "${grp ? grp.name : groupId}"`);
       }
       saveState();
       closeModal();
@@ -3594,10 +4075,13 @@
     }
 
     function deleteUnit(unitId) {
+      const u = findUnit(unitId);
+      const uName = u ? u.name : unitId;
       state.units = state.units.filter(u => u.id !== unitId);
       state.sheep.forEach(s => {
         if (s.unitId === unitId) s.unitId = '';
       });
+      recordHistory('Delete', 'Unit', uName, `Deleted unit "${uName}"`);
       saveState();
       renderCurrentView();
       showToast('Unit removed');
@@ -3635,11 +4119,16 @@
       const inchargeShepherdId = document.getElementById('inp-g-inc').value;
       if (!name) return showToast('Group name is required', 'error');
 
+      const page = state.pages.find(p => p.id === pageId) || getActivePage();
       if (groupId) {
         const g = findGroup(groupId);
-        if (g) Object.assign(g, { name, inchargeShepherdId });
+        if (g) {
+          Object.assign(g, { name, inchargeShepherdId });
+          recordHistory('Edit', 'Group', name, `Updated group "${name}"`);
+        }
       } else {
         state.groups.push({ id: uid('grp'), pageId, name, inchargeShepherdId, description: '' });
+        recordHistory('Add', 'Group', name, `Created new care group "${name}" in page "${page?.title || ''}"`);
       }
       saveState();
       closeModal();
@@ -3648,11 +4137,14 @@
     }
 
     function deleteGroup(groupId) {
+      const g = findGroup(groupId);
+      const gName = g ? g.name : groupId;
       state.groups = state.groups.filter(g => g.id !== groupId);
       state.units = state.units.filter(u => u.groupId !== groupId);
       state.sheep.forEach(s => {
         if (s.groupId === groupId) s.groupId = '';
       });
+      recordHistory('Delete', 'Group', gName, `Deleted group "${gName}" and all associated units`);
       saveState();
       renderCurrentView();
       showToast('Group removed');
@@ -3681,6 +4173,7 @@
       const name = document.getElementById('inp-r-name').value.trim();
       if (!code || !name) return showToast('Code and title required', 'error');
       state.roles.push({ id: uid('role'), code, name });
+      recordHistory('Add', 'Role', `${code} - ${name}`, `Added shepherd role "${code} - ${name}"`);
       saveState();
       closeModal();
       renderCurrentView();
@@ -3864,6 +4357,7 @@
       user.appointedGroupId = grp.id;
       user.appointedPageId = pageId;
 
+      recordHistory('Appoint', 'Group Incharge', user.name, `Appointed ${user.name} as Group Incharge for "${grp.name}"`);
       saveState();
       closeModal();
       renderCurrentView();
@@ -3957,6 +4451,7 @@
       user.appointedUnitId = unit.id;
       user.appointedPageId = pageId;
 
+      recordHistory('Appoint', 'Unit Incharge', user.name, `Appointed ${user.name} as Unit Incharge for "${unit.name}"`);
       saveState();
       closeModal();
       renderCurrentView();
