@@ -9,6 +9,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -179,6 +184,44 @@
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <script>
+    // =========================================================================
+    // FIREBASE INITIALIZATION & ANALYTICS
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyBBkqPUqpMTMLRA2utCdQKCOQv3kNcMNh4",
+      authDomain: "feed-a81a4.firebaseapp.com",
+      projectId: "feed-a81a4",
+      storageBucket: "feed-a81a4.firebasestorage.app",
+      messagingSenderId: "291008875530",
+      appId: "1:291008875530:web:58a766653de32a9f1023f3",
+      measurementId: "G-D5HG7W59DF"
+    };
+
+    let firebaseApp = null;
+    let firebaseAnalytics = null;
+    let firebaseAuth = null;
+    let firebaseDb = null;
+
+    try {
+      if (typeof firebase !== 'undefined') {
+        firebaseApp = firebase.initializeApp(firebaseConfig);
+        try { firebaseAnalytics = firebase.analytics(); } catch (e) {}
+        try { firebaseAuth = firebase.auth(); } catch (e) {}
+        try { firebaseDb = firebase.firestore(); } catch (e) {}
+        console.log("Firebase initialized successfully for Feed app");
+      }
+    } catch (e) {
+      console.warn("Firebase initialization warning:", e);
+    }
+
+    function logAnalyticsEvent(eventName, params = {}) {
+      try {
+        if (firebaseAnalytics) {
+          firebaseAnalytics.logEvent(eventName, params);
+        }
+      } catch (e) {}
+    }
+
     // =========================================================================
     // 1. STATE MANAGEMENT & COLOR PALETTE ENGINE
     // =========================================================================
@@ -960,39 +1003,83 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold text-slate-900">${escapeHTML(activePage.title)} — Shepherds (${pageShepherds.length})</h3>
-            <p class="text-xs text-slate-500">Shepherds taking care of members in <strong>${escapeHTML(activePage.title)}</strong>. Open a Shepherd Room to view their assigned members & tasks.</p>
+            <p class="text-xs text-slate-500">Shepherds taking care of members in <strong>${escapeHTML(activePage.title)}</strong>. Invite shepherds via WhatsApp or direct link.</p>
           </div>
-          <button onclick="openShepherdModal(null, '${activePage.id}')" class="admin-only px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">+ Add Shepherd</button>
+          <div class="flex items-center gap-2">
+            <button onclick="openInviteShepherdModal(null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i> + Invite Shepherd
+            </button>
+            <button onclick="openShepherdModal(null, '${activePage.id}')" class="admin-only px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+              + Direct Add
+            </button>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${pageShepherds.map(sh => {
-            const role = findRole(sh.roleId);
-            const grp = findGroup(sh.groupId);
-            const assignedCount = state.sheep.filter(s => s.shepherdId === sh.id).length;
-            return `
-              <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-3">
-                      <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold" style="background-color: ${sh.color}">${escapeHTML(sh.name.charAt(0))}</div>
-                      <div>
-                        <h4 class="font-bold text-slate-900">${escapeHTML(sh.name)}</h4>
-                        <span class="text-xs text-slate-500">${role ? escapeHTML(role.name) : 'Shepherd'} ${grp ? `• ${escapeHTML(grp.name)}` : ''}</span>
+        ${pageShepherds.length === 0 ? `
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
+              <i data-lucide="shield" class="w-6 h-6"></i>
+            </div>
+            <h4 class="text-base font-bold text-slate-900">No Shepherds in ${escapeHTML(activePage.title)} Yet</h4>
+            <p class="text-xs text-slate-500 max-w-md mx-auto">Invite shepherds to care for their assigned pastoral groups and members.</p>
+            <button onclick="openInviteShepherdModal(null, '${activePage.id}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold flex items-center gap-1.5 mx-auto">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i> + Invite First Shepherd
+            </button>
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${pageShepherds.map(sh => {
+              const role = findRole(sh.roleId);
+              const grp = findGroup(sh.groupId);
+              const assignedCount = state.sheep.filter(s => s.shepherdId === sh.id).length;
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between shadow-2xs hover:border-brand-300 transition">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-base shrink-0" style="background-color: ${sh.color}">
+                          ${escapeHTML(sh.name.charAt(0).toUpperCase())}
+                        </div>
+                        <div>
+                          <div class="flex items-center gap-1.5">
+                            <h4 class="font-bold text-slate-900">${escapeHTML(sh.name)}</h4>
+                          </div>
+                          <span class="text-xs text-slate-500">${role ? escapeHTML(role.name) : 'Shepherd'} ${grp ? `• ${escapeHTML(grp.name)}` : ''}</span>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        <button onclick="openShepherdModal('${sh.id}')" class="admin-only p-1.5 text-slate-400 hover:text-slate-700 rounded-lg" title="Edit Shepherd">
+                          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="deleteShepherd('${sh.id}')" class="admin-only p-1.5 text-slate-400 hover:text-rose-600 rounded-lg" title="Delete Shepherd">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
                       </div>
                     </div>
-                    <button onclick="openShepherdModal('${sh.id}')" class="admin-only p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                    
+                    <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${sh.inviteStatus === 'invited' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+                        ${sh.inviteStatus === 'invited' ? 'Invite Sent (Pending)' : 'Active Shepherd'}
+                      </span>
+                      ${sh.phone ? `<span class="text-[11px] text-slate-500 font-mono">${escapeHTML(sh.phone)}</span>` : ''}
+                    </div>
+
+                    ${sh.notes ? `<p class="text-xs text-slate-500 mt-2 line-clamp-2">${escapeHTML(sh.notes)}</p>` : ''}
                   </div>
-                  <p class="text-xs text-slate-500 mt-3">${escapeHTML(sh.notes || '')}</p>
+
+                  <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <button onclick="openInviteShepherdModal('${sh.id}')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-brand-500 text-slate-700 hover:text-brand-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Share Invite Link / WhatsApp">
+                      <i data-lucide="share-2" class="w-3.5 h-3.5 text-brand-600"></i> Invite Link
+                    </button>
+                    <button onclick="navigate('shepherd-rooms', '${sh.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+                      Open Room →
+                    </button>
+                  </div>
                 </div>
-                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <span class="text-xs font-semibold text-slate-600">${assignedCount} Assigned Members</span>
-                  <button onclick="navigate('shepherd-rooms', '${sh.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Open Room →</button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       `;
     }
 
@@ -1446,10 +1533,15 @@
       const container = document.getElementById('main-content');
       if (pageShepherds.length === 0) {
         container.innerHTML = `
-          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
+              <i data-lucide="shield" class="w-6 h-6"></i>
+            </div>
             <h3 class="text-base font-bold text-slate-900">No Shepherds in ${escapeHTML(activePage?.title || 'this Page')}</h3>
-            <p class="text-xs text-slate-500 mt-1 mb-4">Add a Shepherd to create their dedicated Shepherd Room.</p>
-            <button onclick="openShepherdModal(null, '${activePage?.id || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Add Shepherd</button>
+            <p class="text-xs text-slate-500 max-w-md mx-auto">Invite a Shepherd to create their dedicated Shepherd Room and assign them to a care group.</p>
+            <button onclick="openInviteShepherdModal(null, '${activePage?.id || ''}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold flex items-center gap-1.5 mx-auto">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i> + Invite Shepherd
+            </button>
           </div>
         `;
         return;
@@ -1497,9 +1589,14 @@
                 </p>
               </div>
             </div>
-            <button onclick="openTaskModal(null, '${currentSh.pageId}', null, '${currentSh.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold self-start md:self-auto">
-              + Assign Task in Room
-            </button>
+            <div class="flex items-center gap-2 self-start md:self-auto">
+              <button onclick="openInviteShepherdModal('${currentSh.id}')" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="share-2" class="w-3.5 h-3.5 text-brand-600"></i> Invite Link
+              </button>
+              <button onclick="openTaskModal(null, '${currentSh.pageId}', null, '${currentSh.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">
+                + Assign Task in Room
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2521,11 +2618,11 @@
       showToast('Member removed');
     }
 
-    // --- SHEPHERD MODAL ---
+    // --- SHEPHERD MODAL & INVITATION SYSTEM ---
     function openShepherdModal(shepherdId = null, presetPageId = null) {
       const sh = shepherdId ? findShepherd(shepherdId) : null;
       const pageId = sh?.pageId || presetPageId || state.activePageId || state.pages[0]?.id;
-      const page = state.pages.find(p => p.id === pageId);
+      const page = state.pages.find(p => p.id === pageId) || getActivePage();
       const pageGroups = getPageGroups(pageId);
       const pageUnits = getPageUnits(pageId);
       const color = sh?.color || getAutoColor(2);
@@ -2534,35 +2631,45 @@
         sh ? `Edit Shepherd (${page?.title || ''})` : `Add Shepherd to ${page?.title || ''}`,
         `
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Shepherd Name</label>
-            <input id="inp-sh-name" type="text" value="${escapeHTML(sh?.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            <label class="block text-xs font-bold text-slate-700 mb-1">Shepherd Name <span class="text-rose-500">*</span></label>
+            <input id="inp-sh-name" type="text" value="${escapeHTML(sh?.name || '')}" placeholder="Full name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Role</label>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Leadership Role</label>
               <select id="inp-sh-role" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
                 ${state.roles.map(r => `<option value="${r.id}" ${sh?.roleId === r.id ? 'selected' : ''}>${escapeHTML(r.code)} — ${escapeHTML(r.name)}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Color</label>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Badge Color</label>
               <input id="inp-sh-color" type="color" value="${color}" class="w-full h-10 rounded-xl border border-slate-200 cursor-pointer" />
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Group</label>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Pastoral Group</label>
               <select id="inp-sh-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
                 <option value="">None</option>
-                ${pageGroups.map(g => `<option value="${g.id}" ${sh?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)}</option>`).join('')}
+                ${pageGroups.map(g => `<option value="${g.id}" ${sh?.groupId === g.id ? 'selected' : ''}>${escapeHTML(g.name)} ${g.unitId ? `(Unit: ${escapeHTML(findUnit(g.unitId)?.name || '')})` : ''}</option>`).join('')}
               </select>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Unit</label>
               <select id="inp-sh-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
-                <option value="">None</option>
+                <option value="">Auto from Group / None</option>
                 ${pageUnits.map(u => `<option value="${u.id}" ${sh?.unitId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}
               </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">WhatsApp / Phone</label>
+              <input id="inp-sh-phone" type="text" value="${escapeHTML(sh?.phone || '')}" placeholder="+91 ..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
+              <input id="inp-sh-email" type="email" value="${escapeHTML(sh?.email || '')}" placeholder="shepherd@example.com" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
             </div>
           </div>
           <div>
@@ -2575,30 +2682,370 @@
           <button onclick="saveShepherd('${shepherdId || ''}', '${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Shepherd</button>
         `
       );
+      if (window.lucide) lucide.createIcons();
     }
 
     function saveShepherd(shepherdId, pageId) {
       const name = document.getElementById('inp-sh-name').value.trim();
       if (!name) return showToast('Shepherd name is required', 'error');
+      const groupId = document.getElementById('inp-sh-grp').value;
+      let unitId = document.getElementById('inp-sh-unit').value;
+      const selectedGrp = findGroup(groupId);
+      if (!unitId && selectedGrp && selectedGrp.unitId) {
+        unitId = selectedGrp.unitId;
+      }
+      const phone = document.getElementById('inp-sh-phone').value.trim();
+      const email = document.getElementById('inp-sh-email').value.trim();
+
       const data = {
         pageId,
         name,
         roleId: document.getElementById('inp-sh-role').value,
         color: document.getElementById('inp-sh-color').value,
-        groupId: document.getElementById('inp-sh-grp').value,
-        unitId: document.getElementById('inp-sh-unit').value,
+        groupId,
+        unitId,
+        phone,
+        email,
         notes: document.getElementById('inp-sh-notes').value.trim()
       };
       if (shepherdId) {
         const sh = findShepherd(shepherdId);
         if (sh) Object.assign(sh, data);
       } else {
-        state.shepherds.push({ id: uid('sh'), ...data });
+        state.shepherds.push({ id: uid('sh'), inviteStatus: 'active', ...data });
       }
       saveState();
       closeModal();
       renderCurrentView();
       showToast('Shepherd saved');
+    }
+
+    // --- SHEPHERD INVITATION MODAL ---
+    function openInviteShepherdModal(shepherdId = null, presetPageId = null) {
+      const sh = shepherdId ? findShepherd(shepherdId) : null;
+      const pageId = sh?.pageId || presetPageId || state.activePageId || state.pages[0]?.id;
+      const page = state.pages.find(p => p.id === pageId) || getActivePage();
+      const pageGroups = getPageGroups(pageId);
+      const pageUnits = getPageUnits(pageId);
+
+      if (sh) {
+        const role = findRole(sh.roleId);
+        const grp = findGroup(sh.groupId);
+        const unit = findUnit(sh.unitId);
+
+        const invitePayload = btoa(unescape(encodeURIComponent(JSON.stringify({
+          id: sh.id,
+          pageId: sh.pageId,
+          pageTitle: page?.title || 'Main Church',
+          name: sh.name,
+          roleId: sh.roleId,
+          roleName: role?.name || 'Shepherd',
+          roleCode: role?.code || 'SH',
+          groupId: sh.groupId,
+          groupName: grp?.name || '',
+          unitId: sh.unitId,
+          unitName: unit?.name || '',
+          color: sh.color
+        }))));
+
+        const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://feed.sni.org.in';
+        const pathname = window.location.pathname || '/';
+        const inviteUrl = `${origin}${pathname}?shepherd_invite=${sh.id}&token=${invitePayload}`;
+
+        const whatsappMsg = encodeURIComponent(
+          `🌿 *Pastoral Invitation — Feed*\n\nDear ${sh.name},\nYou have been invited to serve as *${role?.name || 'Shepherd'}* for *${grp?.name || 'Care Group'}* (${page?.title || 'Main Church'}).\n\nAccess your Shepherd Room, assigned sheep and tasks using this link:\n${inviteUrl}`
+        );
+
+        const emailSubject = encodeURIComponent(`Invitation to Feed as Shepherd — ${sh.name}`);
+        const emailBody = encodeURIComponent(
+          `Dear ${sh.name},\n\nYou are invited to serve as ${role?.name || 'Shepherd'} for ${grp?.name || 'Pastoral Care Group'} in ${page?.title || 'Main Church'}.\n\nClick the link below to enter your Shepherd Room:\n${inviteUrl}\n\nBlessings,\nFeed Pastoral Care Team`
+        );
+
+        openModal(
+          `Invite Shepherd — ${escapeHTML(sh.name)}`,
+          `
+            <div class="space-y-4">
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">Shepherd Name:</span>
+                  <strong class="text-slate-900">${escapeHTML(sh.name)}</strong>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">Assigned Role:</span>
+                  <span class="font-semibold text-brand-700">${role ? `${escapeHTML(role.code)} — ${escapeHTML(role.name)}` : 'Shepherd'}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">Pastoral Group:</span>
+                  <strong class="text-slate-800">${grp ? escapeHTML(grp.name) : 'None'}</strong>
+                </div>
+                ${sh.phone ? `
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">Phone / WhatsApp:</span>
+                    <span class="font-mono text-slate-700">${escapeHTML(sh.phone)}</span>
+                  </div>
+                ` : ''}
+                ${sh.email ? `
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">Email:</span>
+                    <span class="font-mono text-slate-700">${escapeHTML(sh.email)}</span>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Direct Shepherd Room Invite Link</label>
+                <div class="flex items-center gap-2">
+                  <input id="inp-shepherd-invite-url" type="text" readonly value="${inviteUrl}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-700 focus:outline-none select-all" />
+                  <button onclick="copyInviteLink()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy
+                  </button>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">This link opens their private Shepherd Room with pre-assigned groups & sheep on any phone or computer.</p>
+              </div>
+
+              <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-2.5">
+                <a href="https://api.whatsapp.com/send?text=${whatsappMsg}" target="_blank" rel="noopener noreferrer" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition">
+                  <i data-lucide="message-circle" class="w-4 h-4"></i> Share on WhatsApp
+                </a>
+                <a href="mailto:${sh.email || ''}?subject=${emailSubject}&body=${emailBody}" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition">
+                  <i data-lucide="mail" class="w-4 h-4"></i> Send Email
+                </a>
+              </div>
+            </div>
+          `,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Close</button>
+            <button onclick="navigate('shepherd-rooms', '${sh.id}'); closeModal();" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Open Room →</button>
+          `
+        );
+        if (window.lucide) lucide.createIcons();
+        logAnalyticsEvent('shepherd_invite_viewed', { shepherdId: sh.id });
+        return;
+      }
+
+      openModal(
+        `Invite Shepherd to ${escapeHTML(page?.title || '')}`,
+        `
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Shepherd Full Name <span class="text-rose-500">*</span></label>
+              <input id="inp-inv-sh-name" type="text" placeholder="e.g., Pastor David / Brother John" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Leadership Role <span class="text-rose-500">*</span></label>
+                <select id="inp-inv-sh-role" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                  ${state.roles.map(r => `<option value="${r.id}">${escapeHTML(r.code)} — ${escapeHTML(r.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pastoral Group <span class="text-rose-500">*</span></label>
+                <select id="inp-inv-sh-grp" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                  <option value="">-- Select Group --</option>
+                  ${pageGroups.map(g => `<option value="${g.id}">${escapeHTML(g.name)} ${g.unitId ? `(Unit: ${escapeHTML(findUnit(g.unitId)?.name || '')})` : ''}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">WhatsApp / Phone Number</label>
+                <input id="inp-inv-sh-phone" type="text" placeholder="+91 98401 ..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
+                <input id="inp-inv-sh-email" type="email" placeholder="shepherd@example.com" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Unit (Optional)</label>
+                <select id="inp-inv-sh-unit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                  <option value="">Auto from Group / None</option>
+                  ${pageUnits.map(u => `<option value="${u.id}">${escapeHTML(u.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Badge Color</label>
+                <input id="inp-inv-sh-color" type="color" value="${getAutoColor(3)}" class="w-full h-10 rounded-xl border border-slate-200 cursor-pointer" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Invitation Note / Remarks</label>
+              <textarea id="inp-inv-sh-notes" rows="2" placeholder="Welcome message or responsibilities..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="executeCreateAndInviteShepherd('${pageId}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i> Create & Generate Invite Link
+          </button>
+        `
+      );
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function executeCreateAndInviteShepherd(pageId) {
+      const name = document.getElementById('inp-inv-sh-name').value.trim();
+      if (!name) return showToast('Shepherd name is required', 'error');
+
+      const groupId = document.getElementById('inp-inv-sh-grp').value;
+      const roleId = document.getElementById('inp-inv-sh-role').value;
+      const phone = document.getElementById('inp-inv-sh-phone').value.trim();
+      const email = document.getElementById('inp-inv-sh-email').value.trim();
+      let unitId = document.getElementById('inp-inv-sh-unit').value;
+      const selectedGrp = findGroup(groupId);
+      if (!unitId && selectedGrp && selectedGrp.unitId) {
+        unitId = selectedGrp.unitId;
+      }
+      const color = document.getElementById('inp-inv-sh-color').value;
+      const notes = document.getElementById('inp-inv-sh-notes').value.trim();
+
+      const newSh = {
+        id: uid('sh'),
+        pageId,
+        name,
+        roleId,
+        groupId,
+        unitId,
+        phone,
+        email,
+        color,
+        notes,
+        inviteStatus: 'invited',
+        inviteCreatedAt: new Date().toISOString()
+      };
+
+      state.shepherds.push(newSh);
+      saveState();
+      renderCurrentView();
+      logAnalyticsEvent('shepherd_invited', { shepherdId: newSh.id, roleId });
+      showToast(`Invited ${name}!`);
+      openInviteShepherdModal(newSh.id);
+    }
+
+    function copyInviteLink() {
+      const input = document.getElementById('inp-shepherd-invite-url');
+      if (input) {
+        input.select();
+        navigator.clipboard.writeText(input.value).then(() => {
+          showToast('Invite link copied to clipboard!');
+        }).catch(() => {
+          document.execCommand('copy');
+          showToast('Invite link copied!');
+        });
+      }
+    }
+
+    function handleIncomingShepherdInvite() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const inviteId = urlParams.get('shepherd_invite') || urlParams.get('invite');
+      const token = urlParams.get('token');
+
+      if (!inviteId && !token) return;
+
+      let sh = findShepherd(inviteId);
+
+      if (!sh && token) {
+        try {
+          const decoded = JSON.parse(decodeURIComponent(escape(atob(token))));
+          if (decoded && decoded.id && decoded.name) {
+            let page = state.pages.find(p => p.id === decoded.pageId);
+            if (!page) {
+              page = {
+                id: decoded.pageId || 'page_main',
+                title: decoded.pageTitle || 'Main Church',
+                description: 'Imported via Shepherd Invitation',
+                projects: []
+              };
+              state.pages.push(page);
+            }
+
+            if (decoded.groupId && !findGroup(decoded.groupId)) {
+              state.groups.push({
+                id: decoded.groupId,
+                pageId: page.id,
+                name: decoded.groupName || 'Care Group',
+                unitId: decoded.unitId || '',
+                inchargeShepherdId: decoded.id,
+                description: 'Imported via Shepherd Invitation'
+              });
+            }
+
+            if (decoded.unitId && !findUnit(decoded.unitId)) {
+              state.units.push({
+                id: decoded.unitId,
+                pageId: page.id,
+                name: decoded.unitName || 'Care Unit',
+                inchargeShepherdId: decoded.id,
+                description: ''
+              });
+            }
+
+            sh = {
+              id: decoded.id,
+              pageId: page.id,
+              name: decoded.name,
+              roleId: decoded.roleId || 'role_gl',
+              groupId: decoded.groupId || '',
+              unitId: decoded.unitId || '',
+              color: decoded.color || '#4f46e5',
+              inviteStatus: 'active',
+              notes: 'Joined via Invitation Link'
+            };
+            state.shepherds.push(sh);
+            saveState();
+          }
+        } catch (e) {
+          console.error('Failed to parse invite token:', e);
+        }
+      }
+
+      if (sh) {
+        sh.inviteStatus = 'active';
+        state.activePageId = sh.pageId;
+        state.activeShepherdRoomId = sh.id;
+        saveState();
+
+        const role = findRole(sh.roleId);
+        const grp = findGroup(sh.groupId);
+        const page = state.pages.find(p => p.id === sh.pageId);
+
+        setTimeout(() => {
+          openModal(
+            `Welcome, ${escapeHTML(sh.name)}!`,
+            `
+              <div class="space-y-4 text-center py-2">
+                <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-white font-extrabold text-2xl mx-auto shadow-md" style="background-color: ${sh.color}">
+                  ${escapeHTML(sh.name.charAt(0).toUpperCase())}
+                </div>
+                <div>
+                  <h3 class="text-lg font-bold text-slate-900">You are connected as Shepherd</h3>
+                  <p class="text-xs text-slate-500 mt-1">
+                    Role: <strong>${role ? escapeHTML(role.name) : 'Shepherd'}</strong>
+                    ${grp ? `• Group: <strong>${escapeHTML(grp.name)}</strong>` : ''}
+                    • Page: <strong>${escapeHTML(page?.title || '')}</strong>
+                  </p>
+                </div>
+                <div class="p-3.5 bg-brand-50 border border-brand-200/70 rounded-xl text-xs text-brand-800 text-left">
+                  ✅ Your Shepherd Room is ready. You can now view your assigned sheep, follow up with visits, track subjects, and manage prayer requests.
+                </div>
+              </div>
+            `,
+            `
+              <button onclick="closeModal(); navigate('shepherd-rooms', '${sh.id}');" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs">
+                Enter My Shepherd Room →
+              </button>
+            `
+          );
+          if (window.lucide) lucide.createIcons();
+          logAnalyticsEvent('shepherd_invite_accepted', { shepherdId: sh.id });
+        }, 400);
+      }
     }
 
     // --- SUBJECT, CATEGORY, UNIT, GROUP & ROLE MODALS ---
@@ -2851,6 +3298,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       renderCurrentView();
+      handleIncomingShepherdInvite();
     });
   </script>
 </body>
